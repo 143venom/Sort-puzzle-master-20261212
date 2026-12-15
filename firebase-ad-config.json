@@ -1,0 +1,40 @@
+{
+  "ad_config": {
+    "ads_enabled": true,
+    "banner_enabled": true,
+    "banner_mode": "adaptive",
+    "native_enabled": true,
+    "interstitial_enabled": true,
+    "rewarded_enabled": true,
+    "primary_network": "admob",
+    "waterfall_order": [
+      "admob",
+      "facebook",
+      "unity"
+    ],
+    "interstitial_every_n_levels": 2,
+    "interstitial_cooldown_sec": 45,
+    "interstitial_min_level": 2,
+    "interstitial_max_per_session": 8,
+    "admob": {
+      "banner_id": "ca-app-pub-3940256099942544/6300978111",
+      "adaptive_banner_id": "ca-app-pub-3940256099942544/9214589741",
+      "native_id": "ca-app-pub-3940256099942544/2247696110",
+      "interstitial_id": "ca-app-pub-3940256099942544/1033173712",
+      "rewarded_id": "ca-app-pub-3940256099942544/5224354917"
+    },
+    "facebook": {
+      "banner_id": "",
+      "native_id": "",
+      "interstitial_id": "",
+      "rewarded_id": ""
+    },
+    "unity": {
+      "game_id": "",
+      "test_mode": true,
+      "banner_id": "",
+      "interstitial_id": "",
+      "rewarded_id": ""
+    }
+  }
+}

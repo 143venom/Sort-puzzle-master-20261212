@@ -54,17 +54,24 @@ class AdMediationManager(
     private var unityReady = false
 
     private var admobInterstitial: InterstitialAd? = null
+    private var admobInterstitialUnitId: String? = null
     private var metaInterstitial: MetaInterstitialAd? = null
+    private var metaInterstitialUnitId: String? = null
     private var activeMetaInterstitialOnDone: (() -> Unit)? = null
     private var unityInterstitialReady = false
+    private var unityInterstitialUnitId: String? = null
 
     private var admobRewarded: RewardedAd? = null
+    private var admobRewardedUnitId: String? = null
     private var metaRewarded: MetaRewardedVideoAd? = null
     private var unityRewardedReady = false
+    private var unityRewardedUnitId: String? = null
 
     private var lastInterstitialShownAtMs = 0L
     private var levelsCompletedSinceInterstitial = 0
+    private var interstitialsShownThisSession = 0
 
+    val interstitialsShownCount: Int get() = interstitialsShownThisSession
     val configFlow: StateFlow<AdRemoteConfig> = configRepo.config
     val syncStatusFlow: StateFlow<String> = configRepo.syncStatus
 
@@ -123,6 +130,28 @@ class AdMediationManager(
     }
 
     fun onConfigUpdated(config: AdRemoteConfig) {
+        if (admobInterstitialUnitId != null && admobInterstitialUnitId != config.admob.interstitialId) {
+            admobInterstitial = null
+            admobInterstitialUnitId = null
+        }
+        if (admobRewardedUnitId != null && admobRewardedUnitId != config.admob.rewardedId) {
+            admobRewarded = null
+            admobRewardedUnitId = null
+        }
+        if (metaInterstitialUnitId != null && metaInterstitialUnitId != config.facebook.interstitialId) {
+            runCatching { metaInterstitial?.destroy() }
+            metaInterstitial = null
+            metaInterstitialUnitId = null
+        }
+        if (unityInterstitialUnitId != null && unityInterstitialUnitId != config.unity.interstitialId) {
+            unityInterstitialReady = false
+            unityInterstitialUnitId = null
+        }
+        if (unityRewardedUnitId != null && unityRewardedUnitId != config.unity.rewardedId) {
+            unityRewardedReady = false
+            unityRewardedUnitId = null
+        }
+
         if (_sdksInitialized.value || config.adsEnabled) {
             initializeSdksIfNeeded(config)
             mainHandler.post { preloadAll(config) }
@@ -154,14 +183,17 @@ class AdMediationManager(
         onFinished: () -> Unit
     ) {
         val cfg = configRepo.config.value
-        if (!cfg.adsEnabled || !cfg.interstitialEnabled || completedLevel < 2) {
-            onFinished()
-            return
-        }
         val now = System.currentTimeMillis()
-        val cooldownPassed = (now - lastInterstitialShownAtMs) >= cfg.interstitialCooldownSeconds * 1000L
-        val cadencePassed = isBossOrChallenge || levelsCompletedSinceInterstitial >= cfg.interstitialEveryNLevels
-        if (!cooldownPassed || !cadencePassed) {
+        if (!shouldShowInterstitialNow(
+                cfg = cfg,
+                completedLevel = completedLevel,
+                isBossOrChallenge = isBossOrChallenge,
+                nowMs = now,
+                lastShownAtMs = lastInterstitialShownAtMs,
+                levelsCompletedSinceLast = levelsCompletedSinceInterstitial,
+                shownThisSession = interstitialsShownThisSession
+            )
+        ) {
             onFinished()
             return
         }
@@ -174,6 +206,7 @@ class AdMediationManager(
                         admobInterstitial = null
                         lastInterstitialShownAtMs = now
                         levelsCompletedSinceInterstitial = 0
+                        interstitialsShownThisSession++
                         ad.fullScreenContentCallback = object : FullScreenContentCallback() {
                             override fun onAdDismissedFullScreenContent() {
                                 preloadAdMobInterstitial(configRepo.config.value)
@@ -195,6 +228,7 @@ class AdMediationManager(
                         metaInterstitial = null
                         lastInterstitialShownAtMs = now
                         levelsCompletedSinceInterstitial = 0
+                        interstitialsShownThisSession++
                         activeMetaInterstitialOnDone = onFinished
                         showLoadedMetaInterstitial(ad) {
                             activeMetaInterstitialOnDone = null
@@ -208,6 +242,7 @@ class AdMediationManager(
                         unityInterstitialReady = false
                         lastInterstitialShownAtMs = now
                         levelsCompletedSinceInterstitial = 0
+                        interstitialsShownThisSession++
                         UnityAds.show(
                             activity,
                             cfg.unity.interstitialId,
@@ -515,18 +550,21 @@ class AdMediationManager(
     }
 
     private fun preloadAdMobInterstitial(cfg: AdRemoteConfig) {
-        if (!admobInitialized || admobInterstitial != null || cfg.admob.interstitialId.isBlank()) return
+        val unitId = cfg.admob.interstitialId
+        if (!admobInitialized || admobInterstitial != null || unitId.isBlank()) return
         InterstitialAd.load(
             appContext,
-            cfg.admob.interstitialId,
+            unitId,
             AdRequest.Builder().build(),
             object : InterstitialAdLoadCallback() {
                 override fun onAdLoaded(ad: InterstitialAd) {
                     admobInterstitial = ad
+                    admobInterstitialUnitId = unitId
                 }
 
                 override fun onAdFailedToLoad(err: LoadAdError) {
                     admobInterstitial = null
+                    admobInterstitialUnitId = null
                 }
             }
         )
@@ -542,7 +580,10 @@ class AdMediationManager(
                     override fun onInterstitialDisplayed(p0: MetaAd?) {}
                     override fun onInterstitialDismissed(p0: MetaAd?) {
                         ad.destroy()
-                        if (metaInterstitial === ad) metaInterstitial = null
+                        if (metaInterstitial === ad) {
+                            metaInterstitial = null
+                            metaInterstitialUnitId = null
+                        }
                         val cb = activeMetaInterstitialOnDone
                         activeMetaInterstitialOnDone = null
                         cb?.invoke()
@@ -551,7 +592,10 @@ class AdMediationManager(
 
                     override fun onError(p0: MetaAd?, p1: MetaAdError?) {
                         ad.destroy()
-                        if (metaInterstitial === ad) metaInterstitial = null
+                        if (metaInterstitial === ad) {
+                            metaInterstitial = null
+                            metaInterstitialUnitId = null
+                        }
                         val cb = activeMetaInterstitialOnDone
                         activeMetaInterstitialOnDone = null
                         cb?.invoke()
@@ -559,6 +603,7 @@ class AdMediationManager(
 
                     override fun onAdLoaded(p0: MetaAd?) {
                         metaInterstitial = ad
+                        metaInterstitialUnitId = pid
                     }
 
                     override fun onAdClicked(p0: MetaAd?) {}
@@ -577,28 +622,33 @@ class AdMediationManager(
             object : IUnityAdsLoadListener {
                 override fun onUnityAdsAdLoaded(id: String?) {
                     unityInterstitialReady = true
+                    unityInterstitialUnitId = pid
                 }
 
                 override fun onUnityAdsFailedToLoad(id: String?, error: UnityAds.UnityAdsLoadError?, msg: String?) {
                     unityInterstitialReady = false
+                    unityInterstitialUnitId = null
                 }
             }
         )
     }
 
     private fun preloadAdMobRewarded(cfg: AdRemoteConfig) {
-        if (!admobInitialized || admobRewarded != null || cfg.admob.rewardedId.isBlank()) return
+        val unitId = cfg.admob.rewardedId
+        if (!admobInitialized || admobRewarded != null || unitId.isBlank()) return
         RewardedAd.load(
             appContext,
-            cfg.admob.rewardedId,
+            unitId,
             AdRequest.Builder().build(),
             object : RewardedAdLoadCallback() {
                 override fun onAdLoaded(ad: RewardedAd) {
                     admobRewarded = ad
+                    admobRewardedUnitId = unitId
                 }
 
                 override fun onAdFailedToLoad(err: LoadAdError) {
                     admobRewarded = null
+                    admobRewardedUnitId = null
                 }
             }
         )
@@ -617,10 +667,12 @@ class AdMediationManager(
             object : IUnityAdsLoadListener {
                 override fun onUnityAdsAdLoaded(id: String?) {
                     unityRewardedReady = true
+                    unityRewardedUnitId = pid
                 }
 
                 override fun onUnityAdsFailedToLoad(id: String?, error: UnityAds.UnityAdsLoadError?, msg: String?) {
                     unityRewardedReady = false
+                    unityRewardedUnitId = null
                 }
             }
         )
@@ -628,5 +680,22 @@ class AdMediationManager(
 
     companion object {
         private const val TAG = "AdMediationManager"
+
+        fun shouldShowInterstitialNow(
+            cfg: AdRemoteConfig,
+            completedLevel: Int,
+            isBossOrChallenge: Boolean,
+            nowMs: Long,
+            lastShownAtMs: Long,
+            levelsCompletedSinceLast: Int,
+            shownThisSession: Int
+        ): Boolean {
+            if (!cfg.adsEnabled || !cfg.interstitialEnabled) return false
+            if (completedLevel < cfg.interstitialMinLevel) return false
+            if (cfg.interstitialMaxPerSession > 0 && shownThisSession >= cfg.interstitialMaxPerSession) return false
+            val cooldownPassed = (nowMs - lastShownAtMs) >= cfg.interstitialCooldownSeconds * 1000L
+            val cadencePassed = isBossOrChallenge || levelsCompletedSinceLast >= cfg.interstitialEveryNLevels
+            return cooldownPassed && cadencePassed
+        }
     }
 }

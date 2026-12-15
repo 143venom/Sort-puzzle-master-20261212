@@ -442,10 +442,23 @@ fun ColorSortMasterApp(vm: GameViewModel) {
                                 )
                             }
                             composable(Routes.SETTINGS) {
+                                fun maskUnit(id: String): String =
+                                    if (id.isBlank()) "Not set in RTDB" else "RTDB •••${id.takeLast(6)}"
+                                val rtdbUnitsSummary = buildString {
+                                    append("Banner (${adConfig.bannerMode.wireKey}): ")
+                                    append(maskUnit(adConfig.admob.bannerId))
+                                    append(" | Adaptive: ").append(maskUnit(adConfig.admob.adaptiveBannerId))
+                                    append("\nNative: ").append(maskUnit(adConfig.admob.nativeId))
+                                    append(" | Interstitial: ").append(maskUnit(adConfig.admob.interstitialId))
+                                    append(" | Rewarded: ").append(maskUnit(adConfig.admob.rewardedId))
+                                    val capLabel = if (adConfig.interstitialMaxPerSession == 0) "Unlimited" else "${adConfig.interstitialMaxPerSession}/session"
+                                    append("\nInterstitial Rules: Every ${adConfig.interstitialEveryNLevels} lvl(s) • Min Lv.${adConfig.interstitialMinLevel} • ${adConfig.interstitialCooldownSeconds}s • Cap: $capLabel")
+                                }
                                 SettingsScreen(
                                     settings = progress.settings,
                                     adSyncStatus = adSyncStatus,
                                     waterfallSummary = adConfig.waterfallOrder.joinToString(" → ") { it.displayName },
+                                    rtdbUnitsSummary = rtdbUnitsSummary,
                                     isPrivacyOptionsRequired = isPrivacyOptionsRequired,
                                     onBack = safeBack,
                                     onUpdateSettings = vm::updateSettings,

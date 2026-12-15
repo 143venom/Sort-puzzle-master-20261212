@@ -1,8 +1,10 @@
 package com.example
 
+import com.example.ads.AdMediationManager
 import com.example.ads.AdMobUnitIds
 import com.example.ads.AdNetwork
 import com.example.ads.AdRemoteConfig
+import com.example.ads.BannerStyle
 import com.example.engine.CatalogData
 import com.example.engine.EconomyEngine
 import com.example.model.BallSkin
@@ -102,22 +104,33 @@ class AdAndBossConfigTest {
     }
 
     @Test
-    fun adRemoteConfig_parsesFirebaseMapAndJsonRoundTripAccurately() {
+    fun adRemoteConfig_hasNoHardcodedSampleUnitsAndParsesAllFiveRtdbUnitsAccurately() {
+        val defaultEmpty = AdRemoteConfig()
+        assertEquals(AdMobUnitIds(), defaultEmpty.admob)
+        assertFalse(defaultEmpty.admob.hasAnyBanner())
+        assertEquals("", defaultEmpty.admob.bannerId)
+        assertEquals("", defaultEmpty.admob.adaptiveBannerId)
+        assertEquals("", defaultEmpty.admob.nativeId)
+        assertEquals("", defaultEmpty.admob.interstitialId)
+        assertEquals("", defaultEmpty.admob.rewardedId)
+
         val rtdbPayload = mapOf(
             "ads_enabled" to true,
             "banner_enabled" to true,
-            "native_enabled" to false,
+            "banner_mode" to "adaptive",
+            "native_enabled" to true,
             "interstitial_enabled" to true,
             "rewarded_enabled" to true,
-            "primary_network" to "unity",
-            "waterfall_order" to listOf("facebook", "admob"),
+            "primary_network" to "admob",
+            "waterfall_order" to listOf("facebook", "unity"),
             "interstitial_every_n_levels" to 3,
             "interstitial_cooldown_sec" to 60,
             "admob" to mapOf(
-                "banner_id" to "ca-app-pub-111/banner",
-                "native_id" to "ca-app-pub-111/native",
-                "interstitial_id" to "ca-app-pub-111/interstitial",
-                "rewarded_id" to "ca-app-pub-111/rewarded"
+                "banner_id" to "ca-app-pub-3940256099942544/6300978111",
+                "adaptive_banner_id" to "ca-app-pub-3940256099942544/9214589741",
+                "native_id" to "ca-app-pub-3940256099942544/2247696110",
+                "interstitial_id" to "ca-app-pub-3940256099942544/1033173712",
+                "rewarded_id" to "ca-app-pub-3940256099942544/5224354917"
             ),
             "facebook" to mapOf(
                 "banner_id" to "fb_banner_1",
@@ -137,18 +150,24 @@ class AdAndBossConfigTest {
         val parsed = AdRemoteConfig.fromMap(rtdbPayload, nowMs = 123456L)
         assertTrue(parsed.loadedFromFirebase)
         assertTrue(parsed.adsEnabled)
-        assertFalse(parsed.nativeEnabled)
-        assertEquals(listOf(AdNetwork.UNITY, AdNetwork.FACEBOOK, AdNetwork.ADMOB), parsed.waterfallOrder)
+        assertTrue(parsed.nativeEnabled)
+        assertEquals(BannerStyle.ADAPTIVE, parsed.bannerMode)
+        assertEquals(listOf(AdNetwork.ADMOB, AdNetwork.FACEBOOK, AdNetwork.UNITY), parsed.waterfallOrder)
         assertEquals(3, parsed.interstitialEveryNLevels)
         assertEquals(60, parsed.interstitialCooldownSeconds)
-        assertEquals("ca-app-pub-111/banner", parsed.admob.bannerId)
-        assertEquals("fb_rewarded" to "fb_rew_1", "fb_rewarded" to parsed.facebook.rewardedId)
+        assertEquals("ca-app-pub-3940256099942544/6300978111", parsed.admob.bannerId)
+        assertEquals("ca-app-pub-3940256099942544/9214589741", parsed.admob.adaptiveBannerId)
+        assertEquals("ca-app-pub-3940256099942544/2247696110", parsed.admob.nativeId)
+        assertEquals("ca-app-pub-3940256099942544/1033173712", parsed.admob.interstitialId)
+        assertEquals("ca-app-pub-3940256099942544/5224354917", parsed.admob.rewardedId)
+        assertEquals("fb_rew_1", parsed.facebook.rewardedId)
         assertEquals("5551234", parsed.unity.gameId)
         assertFalse(parsed.unity.testMode)
 
         val serialized = parsed.toJsonString()
         val roundTripped = AdRemoteConfig.fromJsonString(serialized)
         assertEquals(parsed.waterfallOrder, roundTripped.waterfallOrder)
+        assertEquals(parsed.bannerMode, roundTripped.bannerMode)
         assertEquals(parsed.admob, roundTripped.admob)
         assertEquals(parsed.facebook, roundTripped.facebook)
         assertEquals(parsed.unity, roundTripped.unity)
@@ -157,16 +176,95 @@ class AdAndBossConfigTest {
     }
 
     @Test
-    fun adRemoteConfig_clampsOutOfBoundsCadenceAndDefaultsSafely() {
+    fun adRemoteConfig_clampsOutOfBoundsCadenceAndDefaultsWithoutSampleIds() {
         val extreme = AdRemoteConfig.fromMap(
             mapOf(
+                "banner_mode" to "fixed",
                 "interstitial_every_n_levels" to 0,
-                "interstitial_cooldown_sec" to 2
+                "interstitial_cooldown_sec" to 2,
+                "interstitial_min_level" to 0,
+                "interstitial_max_per_session" to -4
             )
         )
+        assertEquals(BannerStyle.FIXED, extreme.bannerMode)
         assertEquals(1, extreme.interstitialEveryNLevels)
         assertEquals(15, extreme.interstitialCooldownSeconds)
-        assertEquals(AdMobUnitIds.DEFAULT_TEST_BANNER, extreme.admob.bannerId)
+        assertEquals(1, extreme.interstitialMinLevel)
+        assertEquals(0, extreme.interstitialMaxPerSession)
+        assertEquals("", extreme.admob.bannerId)
+        assertEquals("", extreme.admob.adaptiveBannerId)
         assertEquals(listOf(AdNetwork.ADMOB, AdNetwork.FACEBOOK, AdNetwork.UNITY), extreme.waterfallOrder)
+    }
+
+    @Test
+    fun interstitialCountAndSessionCap_controlledByFirebaseRtdb() {
+        val rtdb = AdRemoteConfig.fromMap(
+            mapOf(
+                "interstitial_enabled" to true,
+                "interstitial_count" to 3,
+                "interstitial_cooldown_sec" to 30,
+                "interstitial_min_level" to 4,
+                "interstitial_max_per_session" to 2
+            )
+        )
+        assertEquals(3, rtdb.interstitialEveryNLevels)
+        assertEquals(30, rtdb.interstitialCooldownSeconds)
+        assertEquals(4, rtdb.interstitialMinLevel)
+        assertEquals(2, rtdb.interstitialMaxPerSession)
+
+        // Round-trip preserves interstitial_min_level and interstitial_max_per_session
+        val roundTripped = AdRemoteConfig.fromJsonString(rtdb.toJsonString())
+        assertEquals(3, roundTripped.interstitialEveryNLevels)
+        assertEquals(4, roundTripped.interstitialMinLevel)
+        assertEquals(2, roundTripped.interstitialMaxPerSession)
+
+        // Level below min level (3 < 4) -> blocked
+        assertFalse(
+            AdMediationManager.shouldShowInterstitialNow(
+                cfg = rtdb,
+                completedLevel = 3,
+                isBossOrChallenge = false,
+                nowMs = 100_000L,
+                lastShownAtMs = 0L,
+                levelsCompletedSinceLast = 3,
+                shownThisSession = 0
+            )
+        )
+        // Only 2 levels completed since last (< 3 count) -> blocked
+        assertFalse(
+            AdMediationManager.shouldShowInterstitialNow(
+                cfg = rtdb,
+                completedLevel = 5,
+                isBossOrChallenge = false,
+                nowMs = 100_000L,
+                lastShownAtMs = 0L,
+                levelsCompletedSinceLast = 2,
+                shownThisSession = 0
+            )
+        )
+        // Meets level 4+, count 3, cooldown passed, under session cap -> allowed
+        assertTrue(
+            AdMediationManager.shouldShowInterstitialNow(
+                cfg = rtdb,
+                completedLevel = 5,
+                isBossOrChallenge = false,
+                nowMs = 100_000L,
+                lastShownAtMs = 50_000L,
+                levelsCompletedSinceLast = 3,
+                shownThisSession = 1
+            )
+        )
+        // Session cap reached (2 >= 2) -> blocked
+        assertFalse(
+            AdMediationManager.shouldShowInterstitialNow(
+                cfg = rtdb,
+                completedLevel = 8,
+                isBossOrChallenge = true,
+                nowMs = 200_000L,
+                lastShownAtMs = 50_000L,
+                levelsCompletedSinceLast = 3,
+                shownThisSession = 2
+            )
+        )
     }
 }

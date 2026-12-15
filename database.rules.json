@@ -1,0 +1,8 @@
+{
+  "rules": {
+    "ad_config": {
+      ".read": true,
+      ".write": false
+    }
+  }
+}

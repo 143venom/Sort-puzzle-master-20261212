@@ -33,6 +33,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.example.R
 import com.example.ads.AdNetwork
 import com.example.ads.AdRemoteConfig
+import com.example.ads.BannerStyle
 import com.facebook.ads.Ad as MetaAd
 import com.facebook.ads.AdError as MetaAdError
 import com.facebook.ads.AdListener as MetaAdListener
@@ -64,10 +65,22 @@ tailrec fun Context.findActivity(): Activity? = when (this) {
     else -> null
 }
 
+private enum class BannerVariant {
+    ADMOB_FIXED,
+    ADMOB_ADAPTIVE_ANCHORED,
+    FACEBOOK_BANNER,
+    UNITY_BANNER
+}
+
+private data class BannerAttempt(
+    val variant: BannerVariant,
+    val unitId: String
+)
+
 /**
- * Policy-safe adaptive banner ad bar supporting AdMob -> Meta Audience Network -> Unity Ads
- * waterfall using live unit IDs loaded from Firebase Realtime Database.
- * Collapses cleanly to 0dp when offline or unfilled so no empty gap or broken UI appears.
+ * Policy-safe banner ad bar supporting AdMob (Anchored Adaptive & Fixed Size) ->
+ * Meta Audience Network -> Unity Ads waterfall using unit IDs loaded from
+ * Firebase Realtime Database (/ad_config). Collapses cleanly to 0dp when unconfigured or unfilled.
  */
 @Composable
 fun AdBannerBar(
@@ -80,11 +93,35 @@ fun AdBannerBar(
     val activity = remember(context) { context.findActivity() } ?: return
 
     val candidates = remember(config) {
-        config.waterfallOrder.filter { net ->
-            when (net) {
-                AdNetwork.ADMOB -> config.admob.bannerId.isNotBlank()
-                AdNetwork.FACEBOOK -> config.facebook.bannerId.isNotBlank()
-                AdNetwork.UNITY -> config.unity.gameId.isNotBlank() && config.unity.bannerId.isNotBlank()
+        buildList {
+            for (net in config.waterfallOrder) {
+                when (net) {
+                    AdNetwork.ADMOB -> {
+                        val adaptive = config.admob.adaptiveBannerId
+                        val fixed = config.admob.bannerId
+                        if (config.bannerMode == BannerStyle.FIXED) {
+                            if (fixed.isNotBlank()) add(BannerAttempt(BannerVariant.ADMOB_FIXED, fixed))
+                            if (adaptive.isNotBlank() && adaptive != fixed) {
+                                add(BannerAttempt(BannerVariant.ADMOB_ADAPTIVE_ANCHORED, adaptive))
+                            }
+                        } else {
+                            if (adaptive.isNotBlank()) add(BannerAttempt(BannerVariant.ADMOB_ADAPTIVE_ANCHORED, adaptive))
+                            if (fixed.isNotBlank() && fixed != adaptive) {
+                                add(BannerAttempt(BannerVariant.ADMOB_FIXED, fixed))
+                            }
+                        }
+                    }
+                    AdNetwork.FACEBOOK -> {
+                        if (config.facebook.bannerId.isNotBlank()) {
+                            add(BannerAttempt(BannerVariant.FACEBOOK_BANNER, config.facebook.bannerId))
+                        }
+                    }
+                    AdNetwork.UNITY -> {
+                        if (config.unity.gameId.isNotBlank() && config.unity.bannerId.isNotBlank()) {
+                            add(BannerAttempt(BannerVariant.UNITY_BANNER, config.unity.bannerId))
+                        }
+                    }
+                }
             }
         }
     }
@@ -93,7 +130,7 @@ fun AdBannerBar(
     var attemptIndex by remember(candidates, config) { mutableIntStateOf(0) }
     var bannerLoaded by remember(candidates, config) { mutableStateOf(false) }
 
-    val activeNetwork = candidates.getOrNull(attemptIndex) ?: return
+    val activeAttempt = candidates.getOrNull(attemptIndex) ?: return
 
     Box(
         modifier = modifier
@@ -112,8 +149,7 @@ fun AdBannerBar(
     ) {
         keyedBannerView(
             activity = activity,
-            network = activeNetwork,
-            config = config,
+            attempt = activeAttempt,
             onLoaded = { bannerLoaded = true },
             onFailed = {
                 bannerLoaded = false
@@ -128,24 +164,31 @@ fun AdBannerBar(
 @Composable
 private fun keyedBannerView(
     activity: Activity,
-    network: AdNetwork,
-    config: AdRemoteConfig,
+    attempt: BannerAttempt,
     onLoaded: () -> Unit,
     onFailed: () -> Unit
 ) {
-    val container = remember(activity, network, config) { FrameLayout(activity) }
+    val container = remember(activity, attempt) { FrameLayout(activity) }
 
-    DisposableEffect(activity, network, config) {
+    DisposableEffect(activity, attempt) {
         container.removeAllViews()
         var admobView: AdView? = null
         var metaView: MetaAdView? = null
         var unityView: BannerView? = null
 
-        when (network) {
-            AdNetwork.ADMOB -> {
+        when (attempt.variant) {
+            BannerVariant.ADMOB_FIXED,
+            BannerVariant.ADMOB_ADAPTIVE_ANCHORED -> {
+                val adSize = if (attempt.variant == BannerVariant.ADMOB_ADAPTIVE_ANCHORED) {
+                    val metrics = activity.resources.displayMetrics
+                    val adWidthDp = (metrics.widthPixels / metrics.density).toInt().coerceAtLeast(320)
+                    AdSize.getCurrentOrientationAnchoredAdaptiveBannerAdSize(activity, adWidthDp)
+                } else {
+                    AdSize.BANNER
+                }
                 val view = AdView(activity).apply {
-                    adUnitId = config.admob.bannerId
-                    setAdSize(AdSize.BANNER)
+                    adUnitId = attempt.unitId
+                    setAdSize(adSize)
                     adListener = object : AdListener() {
                         override fun onAdLoaded() {
                             onLoaded()
@@ -160,8 +203,8 @@ private fun keyedBannerView(
                 view.loadAd(AdRequest.Builder().build())
                 admobView = view
             }
-            AdNetwork.FACEBOOK -> {
-                val view = MetaAdView(activity, config.facebook.bannerId, MetaAdSize.BANNER_HEIGHT_50)
+            BannerVariant.FACEBOOK_BANNER -> {
+                val view = MetaAdView(activity, attempt.unitId, MetaAdSize.BANNER_HEIGHT_50)
                 val listener = object : MetaAdListener {
                     override fun onAdLoaded(ad: MetaAd?) {
                         onLoaded()
@@ -178,8 +221,8 @@ private fun keyedBannerView(
                 view.loadAd(view.buildLoadAdConfig().withAdListener(listener).build())
                 metaView = view
             }
-            AdNetwork.UNITY -> {
-                val view = BannerView(activity, config.unity.bannerId, UnityBannerSize(320, 50))
+            BannerVariant.UNITY_BANNER -> {
+                val view = BannerView(activity, attempt.unitId, UnityBannerSize(320, 50))
                 view.listener = object : BannerView.IListener {
                     override fun onBannerLoaded(banner: BannerView) {
                         onLoaded()
@@ -214,8 +257,76 @@ private fun keyedBannerView(
 }
 
 /**
+ * Scroll-friendly Inline Adaptive Banner card backed by Firebase RTDB `adaptive_banner_id`.
+ */
+@Composable
+fun InlineAdaptiveBannerCard(
+    unitId: String,
+    modifier: Modifier = Modifier
+) {
+    if (unitId.isBlank()) return
+    val context = LocalContext.current
+    val activity = remember(context) { context.findActivity() } ?: return
+    var loaded by remember(unitId) { mutableStateOf(false) }
+    val container = remember(activity, unitId) { FrameLayout(activity) }
+
+    DisposableEffect(activity, unitId) {
+        container.removeAllViews()
+        val metrics = activity.resources.displayMetrics
+        val adWidthDp = ((metrics.widthPixels / metrics.density) - 28f).toInt().coerceAtLeast(300)
+        val inlineSize = AdSize.getCurrentOrientationInlineAdaptiveBannerAdSize(activity, adWidthDp)
+        val adView = AdView(activity).apply {
+            adUnitId = unitId
+            setAdSize(inlineSize)
+            adListener = object : AdListener() {
+                override fun onAdLoaded() {
+                    loaded = true
+                }
+
+                override fun onAdFailedToLoad(error: LoadAdError) {
+                    loaded = false
+                }
+            }
+        }
+        container.addView(adView)
+        adView.loadAd(AdRequest.Builder().build())
+        onDispose {
+            runCatching { adView.destroy() }
+            container.removeAllViews()
+        }
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .then(
+                if (loaded) Modifier.padding(vertical = 2.dp) else Modifier.heightIn(max = 1.dp)
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        if (loaded) {
+            GlassCard(
+                modifier = Modifier.fillMaxWidth(),
+                borderColor = ElectricCyan.copy(alpha = 0.4f)
+            ) {
+                AndroidView(
+                    factory = { container },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .padding(vertical = 4.dp)
+                )
+            }
+        } else {
+            AndroidView(factory = { container }, modifier = Modifier.fillMaxWidth())
+        }
+    }
+}
+
+/**
  * Policy-compliant Native Ad card with explicit "Ad" badge, MediaView, AdChoices,
- * and waterfall fallback (AdMob -> Meta Audience Network).
+ * waterfall fallback (AdMob -> Meta Audience Network), and optional Inline Adaptive Banner
+ * fallback when RTDB specifies `banner_mode: "inline"` or omits `native_id`.
  */
 @Composable
 fun NativeAdCard(
@@ -223,7 +334,19 @@ fun NativeAdCard(
     sdksInitialized: Boolean,
     modifier: Modifier = Modifier
 ) {
-    if (!config.adsEnabled || !config.nativeEnabled || !sdksInitialized) return
+    if (!config.adsEnabled || !sdksInitialized) return
+    val useInlineFallback = (!config.nativeEnabled || config.admob.nativeId.isBlank()) &&
+        config.bannerEnabled && config.admob.adaptiveBannerId.isNotBlank()
+    if (!config.nativeEnabled && !useInlineFallback) return
+
+    if (useInlineFallback || (config.bannerMode == BannerStyle.INLINE && config.admob.adaptiveBannerId.isNotBlank())) {
+        InlineAdaptiveBannerCard(
+            unitId = config.admob.adaptiveBannerId,
+            modifier = modifier
+        )
+        return
+    }
+
     val context = LocalContext.current
     val activity = remember(context) { context.findActivity() } ?: return
 

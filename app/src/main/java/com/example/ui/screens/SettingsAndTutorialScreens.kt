@@ -59,6 +59,7 @@ fun SettingsScreen(
     settings: GameSettings,
     adSyncStatus: String,
     waterfallSummary: String,
+    rtdbUnitsSummary: String,
     isPrivacyOptionsRequired: Boolean,
     onBack: () -> Unit,
     onUpdateSettings: ((GameSettings) -> GameSettings) -> Unit,
@@ -153,7 +154,7 @@ fun SettingsScreen(
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("Privacy & Ad Mediation", style = MaterialTheme.typography.titleLarge.copy(color = ElectricCyan))
                     Text(
-                        text = "Networks: $waterfallSummary\nConfig Status: $adSyncStatus",
+                        text = "Networks: $waterfallSummary\nConfig Status: $adSyncStatus\n$rtdbUnitsSummary",
                         style = MaterialTheme.typography.bodyMedium.copy(color = TextSecondary)
                     )
                     if (isPrivacyOptionsRequired) {

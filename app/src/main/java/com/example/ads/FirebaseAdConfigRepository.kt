@@ -14,8 +14,8 @@ import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * Loads live AdMob, Meta Audience Network, and Unity Ads unit IDs from
- * Firebase Realtime Database node `/ad_config`, caches them locally for offline
- * resilience, and falls back to official test defaults when unpopulated.
+ * Firebase Realtime Database node `/ad_config` and caches synced payloads
+ * locally for offline resilience. No ad unit IDs are hardcoded in the client.
  */
 class FirebaseAdConfigRepository(context: Context) {
 
@@ -24,7 +24,10 @@ class FirebaseAdConfigRepository(context: Context) {
     private val _config = MutableStateFlow(loadCachedConfig())
     val config: StateFlow<AdRemoteConfig> = _config.asStateFlow()
 
-    private val _syncStatus = MutableStateFlow("Using safe test ad defaults (syncing RTDB...)")
+    private val _syncStatus = MutableStateFlow(
+        if (_config.value.loadedFromFirebase) "Loaded cached RTDB ad config (syncing live...)"
+        else "Syncing ad units from Firebase RTDB (/$RTDB_AD_CONFIG_NODE)..."
+    )
     val syncStatus: StateFlow<String> = _syncStatus.asStateFlow()
 
     private var rtdbRef: DatabaseReference? = null
@@ -34,7 +37,7 @@ class FirebaseAdConfigRepository(context: Context) {
         if (listener != null) return
         val dbUrl = resolveDatabaseUrl()
         if (dbUrl.isNullOrBlank()) {
-            _syncStatus.value = "Firebase project URL unavailable; using cached/test ad units"
+            _syncStatus.value = "Firebase database URL unavailable"
             return
         }
 
@@ -49,15 +52,15 @@ class FirebaseAdConfigRepository(context: Context) {
                         val parsed = AdRemoteConfig.fromMap(raw)
                         _config.value = parsed
                         saveCachedConfig(parsed)
-                        _syncStatus.value = "Synced live from Firebase RTDB ($RTDB_AD_CONFIG_NODE)"
+                        _syncStatus.value = "Synced live from Firebase RTDB (/$RTDB_AD_CONFIG_NODE)"
                     } else {
-                        _syncStatus.value = "RTDB /$RTDB_AD_CONFIG_NODE empty — using test ad units"
+                        _syncStatus.value = "RTDB /$RTDB_AD_CONFIG_NODE is empty — import firebase-ad-config.json in Firebase Console"
                     }
                 }
 
                 override fun onCancelled(error: DatabaseError) {
                     Log.w(TAG, "RTDB ad_config listener cancelled: ${error.message}")
-                    _syncStatus.value = "RTDB sync fallback (${error.message.take(40)})"
+                    _syncStatus.value = "RTDB sync error (${error.message.take(40)})"
                 }
             }
             ref.addValueEventListener(valueListener)
@@ -65,7 +68,7 @@ class FirebaseAdConfigRepository(context: Context) {
             listener = valueListener
         }.onFailure { err ->
             Log.w(TAG, "Failed to attach Firebase RTDB listener: ${err.message}")
-            _syncStatus.value = "Using cached/test ad units"
+            _syncStatus.value = "RTDB unavailable (${err.message?.take(40) ?: "offline"})"
         }
     }
 
@@ -80,7 +83,9 @@ class FirebaseAdConfigRepository(context: Context) {
                 val parsed = AdRemoteConfig.fromMap(raw)
                 _config.value = parsed
                 saveCachedConfig(parsed)
-                _syncStatus.value = "Synced live from Firebase RTDB ($RTDB_AD_CONFIG_NODE)"
+                _syncStatus.value = "Synced live from Firebase RTDB (/$RTDB_AD_CONFIG_NODE)"
+            } else {
+                _syncStatus.value = "RTDB /$RTDB_AD_CONFIG_NODE is empty — import firebase-ad-config.json in Firebase Console"
             }
         }.addOnFailureListener { err ->
             Log.w(TAG, "Manual RTDB refresh failed: ${err.message}")

@@ -18,19 +18,30 @@ enum class AdNetwork(val wireKey: String, val displayName: String) {
     }
 }
 
-data class AdMobUnitIds(
-    val bannerId: String = DEFAULT_TEST_BANNER,
-    val nativeId: String = DEFAULT_TEST_NATIVE,
-    val interstitialId: String = DEFAULT_TEST_INTERSTITIAL,
-    val rewardedId: String = DEFAULT_TEST_REWARDED
-) {
+enum class BannerStyle(val wireKey: String) {
+    ADAPTIVE("adaptive"),
+    FIXED("fixed"),
+    INLINE("inline");
+
     companion object {
-        // Official Google Mobile Ads sample ad unit IDs (safe for development & testing)
-        const val DEFAULT_TEST_BANNER = "ca-app-pub-3940256099942544/6300978111"
-        const val DEFAULT_TEST_NATIVE = "ca-app-pub-3940256099942544/2247696110"
-        const val DEFAULT_TEST_INTERSTITIAL = "ca-app-pub-3940256099942544/1033173712"
-        const val DEFAULT_TEST_REWARDED = "ca-app-pub-3940256099942544/5224354917"
+        fun fromWireKey(raw: String?): BannerStyle {
+            return when (raw?.trim()?.lowercase()) {
+                "fixed", "standard" -> FIXED
+                "inline", "adaptive_inline" -> INLINE
+                else -> ADAPTIVE
+            }
+        }
     }
+}
+
+data class AdMobUnitIds(
+    val bannerId: String = "",
+    val adaptiveBannerId: String = "",
+    val nativeId: String = "",
+    val interstitialId: String = "",
+    val rewardedId: String = ""
+) {
+    fun hasAnyBanner(): Boolean = bannerId.isNotBlank() || adaptiveBannerId.isNotBlank()
 }
 
 data class FacebookUnitIds(
@@ -43,20 +54,23 @@ data class FacebookUnitIds(
 data class UnityUnitIds(
     val gameId: String = "",
     val testMode: Boolean = true,
-    val bannerId: String = "Banner_Android",
-    val interstitialId: String = "Interstitial_Android",
-    val rewardedId: String = "Rewarded_Android"
+    val bannerId: String = "",
+    val interstitialId: String = "",
+    val rewardedId: String = ""
 )
 
 data class AdRemoteConfig(
     val adsEnabled: Boolean = true,
     val bannerEnabled: Boolean = true,
+    val bannerMode: BannerStyle = BannerStyle.ADAPTIVE,
     val nativeEnabled: Boolean = true,
     val interstitialEnabled: Boolean = true,
     val rewardedEnabled: Boolean = true,
     val waterfallOrder: List<AdNetwork> = listOf(AdNetwork.ADMOB, AdNetwork.FACEBOOK, AdNetwork.UNITY),
     val interstitialEveryNLevels: Int = 2,
     val interstitialCooldownSeconds: Int = 45,
+    val interstitialMinLevel: Int = 2,
+    val interstitialMaxPerSession: Int = 0,
     val admob: AdMobUnitIds = AdMobUnitIds(),
     val facebook: FacebookUnitIds = FacebookUnitIds(),
     val unity: UnityUnitIds = UnityUnitIds(),
@@ -69,16 +83,20 @@ data class AdRemoteConfig(
             append('{')
             append("\"ads_enabled\":").append(adsEnabled).append(',')
             append("\"banner_enabled\":").append(bannerEnabled).append(',')
+            append("\"banner_mode\":\"").append(escapeJson(bannerMode.wireKey)).append("\",")
             append("\"native_enabled\":").append(nativeEnabled).append(',')
             append("\"interstitial_enabled\":").append(interstitialEnabled).append(',')
             append("\"rewarded_enabled\":").append(rewardedEnabled).append(',')
             append("\"waterfall_order\":[").append(orderJson).append("],")
             append("\"interstitial_every_n_levels\":").append(interstitialEveryNLevels).append(',')
             append("\"interstitial_cooldown_sec\":").append(interstitialCooldownSeconds).append(',')
+            append("\"interstitial_min_level\":").append(interstitialMinLevel).append(',')
+            append("\"interstitial_max_per_session\":").append(interstitialMaxPerSession).append(',')
             append("\"loaded_from_firebase\":").append(loadedFromFirebase).append(',')
             append("\"last_synced_at_ms\":").append(lastSyncedAtMs).append(',')
             append("\"admob\":{")
             append("\"banner_id\":\"").append(escapeJson(admob.bannerId)).append("\",")
+            append("\"adaptive_banner_id\":\"").append(escapeJson(admob.adaptiveBannerId)).append("\",")
             append("\"native_id\":\"").append(escapeJson(admob.nativeId)).append("\",")
             append("\"interstitial_id\":\"").append(escapeJson(admob.interstitialId)).append("\",")
             append("\"rewarded_id\":\"").append(escapeJson(admob.rewardedId)).append("\"},")
@@ -171,17 +189,48 @@ data class AdRemoteConfig(
             return AdRemoteConfig(
                 adsEnabled = boolVal(map, "ads_enabled", "adsEnabled", default = true),
                 bannerEnabled = boolVal(map, "banner_enabled", "bannerEnabled", default = true),
+                bannerMode = BannerStyle.fromWireKey(strVal(map, "banner_mode", "bannerMode", default = "adaptive")),
                 nativeEnabled = boolVal(map, "native_enabled", "nativeEnabled", default = true),
                 interstitialEnabled = boolVal(map, "interstitial_enabled", "interstitialEnabled", default = true),
                 rewardedEnabled = boolVal(map, "rewarded_enabled", "rewardedEnabled", default = true),
                 waterfallOrder = parsedOrder,
-                interstitialEveryNLevels = intVal(map, "interstitial_every_n_levels", "interstitialEveryNLevels", default = 2).coerceIn(1, 20),
-                interstitialCooldownSeconds = intVal(map, "interstitial_cooldown_sec", "interstitialCooldownSeconds", default = 45).coerceIn(15, 600),
+                interstitialEveryNLevels = intVal(
+                    map,
+                    "interstitial_every_n_levels",
+                    "interstitialEveryNLevels",
+                    "interstitial_count",
+                    "interstitialCount",
+                    "interstitial_level_count",
+                    "interstitial_frequency",
+                    default = 2
+                ).coerceIn(1, 20),
+                interstitialCooldownSeconds = intVal(
+                    map,
+                    "interstitial_cooldown_sec",
+                    "interstitialCooldownSeconds",
+                    "interstitial_cooldown",
+                    default = 45
+                ).coerceIn(15, 600),
+                interstitialMinLevel = intVal(
+                    map,
+                    "interstitial_min_level",
+                    "interstitialMinLevel",
+                    default = 2
+                ).coerceIn(1, 50),
+                interstitialMaxPerSession = intVal(
+                    map,
+                    "interstitial_max_per_session",
+                    "interstitialMaxPerSession",
+                    "interstitial_session_cap",
+                    "interstitial_limit",
+                    default = 0
+                ).coerceIn(0, 100),
                 admob = AdMobUnitIds(
-                    bannerId = strVal(admobMap, "banner_id", "bannerId", default = AdMobUnitIds.DEFAULT_TEST_BANNER),
-                    nativeId = strVal(admobMap, "native_id", "nativeId", default = AdMobUnitIds.DEFAULT_TEST_NATIVE),
-                    interstitialId = strVal(admobMap, "interstitial_id", "interstitialId", default = AdMobUnitIds.DEFAULT_TEST_INTERSTITIAL),
-                    rewardedId = strVal(admobMap, "rewarded_id", "rewardedId", default = AdMobUnitIds.DEFAULT_TEST_REWARDED)
+                    bannerId = strVal(admobMap, "banner_id", "bannerId", "banner_fixed_id"),
+                    adaptiveBannerId = strVal(admobMap, "adaptive_banner_id", "adaptiveBannerId", "banner_adaptive_id", "inline_banner_id"),
+                    nativeId = strVal(admobMap, "native_id", "nativeId"),
+                    interstitialId = strVal(admobMap, "interstitial_id", "interstitialId"),
+                    rewardedId = strVal(admobMap, "rewarded_id", "rewardedId")
                 ),
                 facebook = FacebookUnitIds(
                     bannerId = strVal(fbMap, "banner_id", "bannerId"),
@@ -192,9 +241,9 @@ data class AdRemoteConfig(
                 unity = UnityUnitIds(
                     gameId = strVal(unityMap, "game_id", "gameId"),
                     testMode = if (unityMap != null) boolVal(unityMap, "test_mode", "testMode", default = true) else true,
-                    bannerId = strVal(unityMap, "banner_id", "bannerId", default = "Banner_Android"),
-                    interstitialId = strVal(unityMap, "interstitial_id", "interstitialId", default = "Interstitial_Android"),
-                    rewardedId = strVal(unityMap, "rewarded_id", "rewardedId", default = "Rewarded_Android")
+                    bannerId = strVal(unityMap, "banner_id", "bannerId"),
+                    interstitialId = strVal(unityMap, "interstitial_id", "interstitialId"),
+                    rewardedId = strVal(unityMap, "rewarded_id", "rewardedId")
                 ),
                 loadedFromFirebase = true,
                 lastSyncedAtMs = nowMs
