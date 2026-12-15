@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -22,23 +23,28 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.example.model.GameMode
+import com.example.ui.components.AdBannerBar
 import com.example.ui.components.BottomTab
 import com.example.ui.components.CosmicBackground
 import com.example.ui.components.CosmicBottomNav
+import com.example.ui.components.findActivity
 import com.example.ui.screens.ColorLabScreen
 import com.example.ui.screens.DailyAndEventsScreen
 import com.example.ui.screens.FlexCardScreen
@@ -56,6 +62,7 @@ import com.example.ui.theme.GamePalettes
 import com.example.ui.theme.GoldBright
 import com.example.ui.viewmodel.GameViewModel
 import com.example.ui.viewmodel.GameViewModelFactory
+import com.example.ui.viewmodel.SessionStatus
 import kotlinx.coroutines.delay
 
 object Routes {
@@ -75,26 +82,39 @@ object Routes {
 }
 
 class MainActivity : ComponentActivity() {
-    private var gameViewModel: GameViewModel? = null
+    private lateinit var gameViewModel: GameViewModel
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+
+        gameViewModel = ViewModelProvider(
+            this,
+            GameViewModelFactory(applicationContext)
+        )[GameViewModel::class.java]
+
+        // Gather GDPR / Play privacy consent via Google UMP before initializing ad SDKs
+        gameViewModel.consentManager.gatherConsent(this) {
+            gameViewModel.adMediationManager.initializeSdksIfNeeded()
+        }
+
         setContent {
-            val vm: GameViewModel = viewModel(factory = GameViewModelFactory(applicationContext))
-            gameViewModel = vm
-            ColorSortMasterApp(vm)
+            ColorSortMasterApp(gameViewModel)
         }
     }
 
     override fun onResume() {
         super.onResume()
-        gameViewModel?.soundEngine?.onForegroundChanged(true)
+        if (::gameViewModel.isInitialized) {
+            gameViewModel.soundEngine.onForegroundChanged(true)
+        }
     }
 
     override fun onPause() {
         super.onPause()
-        gameViewModel?.soundEngine?.onForegroundChanged(false)
+        if (::gameViewModel.isInitialized) {
+            gameViewModel.soundEngine.onForegroundChanged(false)
+        }
     }
 }
 
@@ -103,6 +123,14 @@ fun ColorSortMasterApp(vm: GameViewModel) {
     val progress by vm.progress.collectAsStateWithLifecycle()
     val gameplay by vm.gameplay.collectAsStateWithLifecycle()
     val banner by vm.uiBanner.collectAsStateWithLifecycle()
+    val adConfig by vm.adMediationManager.configFlow.collectAsStateWithLifecycle()
+    val sdksInitialized by vm.adMediationManager.sdksInitialized.collectAsStateWithLifecycle()
+    val isLoadingRewardedAd by vm.adMediationManager.isLoadingRewarded.collectAsStateWithLifecycle()
+    val adSyncStatus by vm.adMediationManager.syncStatusFlow.collectAsStateWithLifecycle()
+    val isPrivacyOptionsRequired by vm.consentManager.isPrivacyOptionsRequired.collectAsStateWithLifecycle()
+
+    val context = LocalContext.current
+    val activity = remember(context) { context.findActivity() }
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route ?: Routes.SPLASH
@@ -134,10 +162,21 @@ fun ColorSortMasterApp(vm: GameViewModel) {
         Routes.LEADERBOARD,
         Routes.PROFILE
     )
+    // Never show banner ads inside active Gameplay, Splash, Tutorial, Settings, or Flex Card
+    val showAdBanner = currentRoute in setOf(
+        Routes.HOME,
+        Routes.LEVEL_MAP,
+        Routes.COLOR_LAB,
+        Routes.DAILY_EVENTS,
+        Routes.SHOP,
+        Routes.LEADERBOARD,
+        Routes.ACHIEVEMENTS,
+        Routes.PROFILE
+    )
 
     LaunchedEffect(banner) {
         if (banner != null) {
-            delay(2200)
+            delay(2400)
             vm.clearBanner()
         }
     }
@@ -185,11 +224,41 @@ fun ColorSortMasterApp(vm: GameViewModel) {
                                 GameplayScreen(
                                     state = gameplay,
                                     progress = progress,
+                                    isLoadingRewardedAd = isLoadingRewardedAd,
                                     onTubeTap = vm::onTubeTapped,
                                     onPause = vm::pauseGame,
-                                    onRestart = vm::restartLevel,
+                                    onRestart = {
+                                        val wasEnded = gameplay.status == SessionStatus.VICTORY ||
+                                            gameplay.status == SessionStatus.DEFEAT
+                                        if (wasEnded && activity != null) {
+                                            vm.adMediationManager.showInterstitialIfReady(
+                                                activity = activity,
+                                                completedLevel = gameplay.levelSpec.levelNumber,
+                                                isBossOrChallenge = gameplay.levelSpec.isBoss
+                                            ) {
+                                                vm.restartLevel()
+                                            }
+                                        } else {
+                                            vm.restartLevel()
+                                        }
+                                    },
                                     onBoosterClick = vm::requestBooster,
-                                    onConfirmBooster = vm::confirmBoosterPurchaseAndUse,
+                                    onConfirmBoosterCoins = vm::confirmBoosterPurchaseAndUse,
+                                    onWatchAdForBooster = { booster ->
+                                        if (activity != null) {
+                                            vm.adMediationManager.showRewardedAd(
+                                                activity = activity,
+                                                onRewardEarned = { net ->
+                                                    vm.activateBoosterFromRewardedAd(booster, net)
+                                                },
+                                                onUnavailableOrCancelled = { msg ->
+                                                    if (!msg.isNullOrBlank()) vm.showGameplayToast(msg)
+                                                }
+                                            )
+                                        } else {
+                                            vm.showGameplayToast("Ad unavailable — try using Coins.")
+                                        }
+                                    },
                                     onDismissBoosterConfirm = vm::dismissBoosterConfirm,
                                     onClearToast = vm::clearGameplayToast,
                                     onOpenShop = { navController.navigate(Routes.SHOP) },
@@ -197,21 +266,36 @@ fun ColorSortMasterApp(vm: GameViewModel) {
                                     onOpenSettings = { navController.navigate(Routes.SETTINGS) },
                                     onOpenTutorial = { navController.navigate(Routes.TUTORIAL) },
                                     onNextLevel = {
+                                        val completedLvl = gameplay.levelSpec.levelNumber
                                         val mode = gameplay.levelSpec.mode
-                                        when (mode) {
-                                            com.example.model.GameMode.DAILY_CHALLENGE,
-                                            com.example.model.GameMode.WEEKLY_EVENT -> safeBack()
-                                            com.example.model.GameMode.BOSS_CHALLENGE -> {
-                                                if (gameplay.levelSpec.levelNumber <= progress.currentLevel) {
-                                                    vm.startCurrentCampaignLevel()
-                                                } else {
-                                                    safeBack()
+                                        val isBossOrSpecial = gameplay.levelSpec.isBoss || mode != GameMode.CAMPAIGN
+                                        val proceed: () -> Unit = {
+                                            when (mode) {
+                                                GameMode.DAILY_CHALLENGE,
+                                                GameMode.WEEKLY_EVENT -> safeBack()
+                                                GameMode.BOSS_CHALLENGE -> {
+                                                    if (completedLvl <= progress.currentLevel) {
+                                                        vm.startCurrentCampaignLevel()
+                                                    } else {
+                                                        safeBack()
+                                                    }
+                                                }
+                                                GameMode.CAMPAIGN -> {
+                                                    val nextLvl = (completedLvl + 1).coerceAtMost(5000)
+                                                    vm.startCampaignLevel(nextLvl)
                                                 }
                                             }
-                                            com.example.model.GameMode.CAMPAIGN -> {
-                                                val nextLvl = (gameplay.levelSpec.levelNumber + 1).coerceAtMost(5000)
-                                                vm.startCampaignLevel(nextLvl)
+                                        }
+                                        if (activity != null) {
+                                            vm.adMediationManager.showInterstitialIfReady(
+                                                activity = activity,
+                                                completedLevel = completedLvl,
+                                                isBossOrChallenge = isBossOrSpecial
+                                            ) {
+                                                proceed()
                                             }
+                                        } else {
+                                            proceed()
                                         }
                                     },
                                     onHome = {
@@ -219,8 +303,35 @@ fun ColorSortMasterApp(vm: GameViewModel) {
                                             popUpTo(Routes.HOME) { inclusive = true }
                                         }
                                     },
-                                    onClaimDoubleReward = vm::claimRewardedDoubleBonus,
-                                    onContinueDefeat = vm::continueAfterDefeatWithCoins,
+                                    onClaimDoubleReward = {
+                                        if (activity != null) {
+                                            vm.adMediationManager.showRewardedAd(
+                                                activity = activity,
+                                                onRewardEarned = { vm.claimRewardedDoubleBonus() },
+                                                onUnavailableOrCancelled = { msg ->
+                                                    if (!msg.isNullOrBlank()) vm.showGameplayToast(msg)
+                                                }
+                                            )
+                                        } else {
+                                            vm.showGameplayToast("Rewarded ad unavailable right now.")
+                                        }
+                                    },
+                                    onContinueDefeatCoins = vm::continueAfterDefeatWithCoins,
+                                    onContinueDefeatAd = {
+                                        if (activity != null) {
+                                            vm.adMediationManager.showRewardedAd(
+                                                activity = activity,
+                                                onRewardEarned = { net ->
+                                                    vm.continueAfterDefeatFromRewardedAd(net)
+                                                },
+                                                onUnavailableOrCancelled = { msg ->
+                                                    if (!msg.isNullOrBlank()) vm.showGameplayToast(msg)
+                                                }
+                                            )
+                                        } else {
+                                            vm.showGameplayToast("Rewarded ad unavailable right now.")
+                                        }
+                                    },
                                     onOpenFlexCard = { navController.navigate(Routes.FLEX_CARD) }
                                 )
                             }
@@ -252,6 +363,8 @@ fun ColorSortMasterApp(vm: GameViewModel) {
                                     todayDateKey = vm.todayDateKey(),
                                     weekKey = vm.weekKey(),
                                     dailyRewardReady = vm.canClaimDailyRewardToday(),
+                                    adConfig = adConfig,
+                                    sdksInitialized = sdksInitialized,
                                     onBack = safeBack,
                                     onClaimDailyReward = vm::claimDailyLoginReward,
                                     onPlayDailyChallenge = {
@@ -263,19 +376,40 @@ fun ColorSortMasterApp(vm: GameViewModel) {
                                         navController.navigate(Routes.GAMEPLAY)
                                     },
                                     onPlayBossChallenge = { bossIdx ->
-                                        vm.startBossChallenge(bossIdx)
-                                        navController.navigate(Routes.GAMEPLAY)
+                                        if (vm.startBossChallenge(bossIdx)) {
+                                            navController.navigate(Routes.GAMEPLAY)
+                                        }
                                     }
                                 )
                             }
                             composable(Routes.SHOP) {
                                 ShopScreen(
                                     progress = progress,
+                                    remainingSupplyDrops = vm.remainingSupplyDropsToday(),
+                                    adConfig = adConfig,
+                                    sdksInitialized = sdksInitialized,
+                                    isLoadingRewardedAd = isLoadingRewardedAd,
                                     onBack = safeBack,
                                     onBuyBoosterPack = vm::buyBoosterPack,
                                     onBuyAllBundle = vm::buyAllBoostersBundle,
                                     onBuyCrate = vm::buyStarterCrateWithGems,
-                                    onWatchRewardedAd = vm::watchDemoRewardedAdForBonus,
+                                    onBuyGemsWithCoins = vm::buyGemsWithCoins,
+                                    onBuyKeysWithCoins = vm::buyKeysWithCoins,
+                                    onWatchRewardedAd = {
+                                        if (vm.remainingSupplyDropsToday() <= 0) {
+                                            vm.notifyBanner("Daily supply drops claimed! Refreshes tomorrow.")
+                                        } else if (activity != null) {
+                                            vm.adMediationManager.showRewardedAd(
+                                                activity = activity,
+                                                onRewardEarned = { vm.watchDemoRewardedAdForBonus() },
+                                                onUnavailableOrCancelled = { msg ->
+                                                    if (!msg.isNullOrBlank()) vm.notifyBanner(msg)
+                                                }
+                                            )
+                                        } else {
+                                            vm.notifyBanner("Rewarded ad unavailable right now.")
+                                        }
+                                    },
                                     onOpenColorLab = { navController.navigate(Routes.COLOR_LAB) }
                                 )
                             }
@@ -310,9 +444,18 @@ fun ColorSortMasterApp(vm: GameViewModel) {
                             composable(Routes.SETTINGS) {
                                 SettingsScreen(
                                     settings = progress.settings,
+                                    adSyncStatus = adSyncStatus,
+                                    waterfallSummary = adConfig.waterfallOrder.joinToString(" → ") { it.displayName },
+                                    isPrivacyOptionsRequired = isPrivacyOptionsRequired,
                                     onBack = safeBack,
                                     onUpdateSettings = vm::updateSettings,
                                     onOpenTutorial = { navController.navigate(Routes.TUTORIAL) },
+                                    onOpenPrivacyOptions = {
+                                        if (activity != null) {
+                                            vm.consentManager.showPrivacyOptionsForm(activity)
+                                        }
+                                    },
+                                    onRefreshAdConfig = vm::refreshAdConfig,
                                     onResetProgress = vm::resetAllProgress
                                 )
                             }
@@ -327,6 +470,14 @@ fun ColorSortMasterApp(vm: GameViewModel) {
                                 )
                             }
                         }
+                    }
+
+                    if (showAdBanner) {
+                        AdBannerBar(
+                            config = adConfig,
+                            sdksInitialized = sdksInitialized,
+                            modifier = if (!showBottomBar) Modifier.navigationBarsPadding() else Modifier
+                        )
                     }
 
                     if (showBottomBar) {

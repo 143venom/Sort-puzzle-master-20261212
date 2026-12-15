@@ -212,13 +212,21 @@ enum class BallSkin(
     val gemPrice: Int
 ) {
     CLASSIC("classic", "Classic", "Timeless glossy 3D glass spheres.", Rarity.COMMON, 0, 0),
+    PEARL("pearl", "Silk Pearl", "Lustrous iridescent nacre sheen.", Rarity.RARE, 320, 14),
     NEON("neon", "Neon", "Electrified outer neon plasma rings.", Rarity.RARE, 350, 15),
+    CANDY("candy", "Candy", "Sweet glossy striped bonbons.", Rarity.RARE, 450, 20),
+    ICE("ice", "Ice", "Crystalline arctic frost orbs.", Rarity.RARE, 500, 22),
+    EMOJI("emoji", "Kawaii Pop", "Cute expressive star-struck arcade faces.", Rarity.RARE, 550, 24),
     GALAXY("galaxy", "Galaxy", "Swirling cosmic stardust cores.", Rarity.EPIC, 650, 30),
     CRYSTAL("crystal", "Crystal", "Faceted diamond-cut light prisms.", Rarity.EPIC, 750, 35),
-    CANDY("candy", "Candy", "Sweet glossy striped bonbons.", Rarity.RARE, 450, 20),
+    MAGMA("magma", "Magma Core", "Molten obsidian with glowing lava veins.", Rarity.EPIC, 800, 36),
+    DISCO("disco", "Disco Mirror", "Sparkling mirrored dance-floor tiles.", Rarity.EPIC, 850, 38),
+    PLANET("planet", "Saturn Ring", "Orbital cosmic rings circling every sphere.", Rarity.EPIC, 900, 40),
     FIRE("fire", "Fire", "Blazing solar core embers.", Rarity.LEGENDARY, 1100, 50),
-    ICE("ice", "Ice", "Crystalline arctic frost orbs.", Rarity.RARE, 500, 22),
-    RAINBOW("rainbow", "Rainbow", "Iridescent prismatic aura spheres.", Rarity.LEGENDARY, 1400, 65)
+    CYBER_CORE("cyber_core", "Cyber Core", "Holographic circuit nodes & HUD crosshair.", Rarity.LEGENDARY, 1250, 56),
+    DRAGON_EYE("dragon_eye", "Dragon Eye", "Fierce mythical reptilian slit iris.", Rarity.LEGENDARY, 1350, 62),
+    RAINBOW("rainbow", "Rainbow", "Iridescent prismatic aura spheres.", Rarity.LEGENDARY, 1400, 65),
+    BLACK_HOLE("black_hole", "Singularity", "Dark void core with blazing accretion halo.", Rarity.LEGENDARY, 1500, 70)
 }
 
 enum class TubeSkin(
@@ -231,10 +239,16 @@ enum class TubeSkin(
 ) {
     CRYSTAL_CLEAR("crystal_clear", "Crystal Clear", "Pure optical laboratory glass.", Rarity.COMMON, 0, 0),
     NEON_RIM("neon_rim", "Neon Rim", "Glowing cyan & violet glass edges.", Rarity.RARE, 400, 18),
+    ROSE_QUARTZ("rose_quartz", "Rose Quartz", "Romantic rose-gold & pink crystal vessels.", Rarity.RARE, 450, 20),
+    FROSTED_ICE("frosted_ice", "Frosted Ice", "Chilled translucent glacial tubes.", Rarity.RARE, 500, 24),
+    BAMBOO_ZEN("bamboo_zen", "Jade Bamboo", "Serene emerald bamboo segmented flasks.", Rarity.RARE, 550, 25),
     CYBER_LAB("cyber_lab", "Cyber Lab", "Tech-etched futuristic test tubes.", Rarity.EPIC, 700, 32),
-    GOLDEN_FLASK("golden_flask", "Golden Flask", "Royal gilded rimmed vessels.", Rarity.LEGENDARY, 1200, 55),
+    SAKURA_VIAL("sakura_vial", "Sakura Bloom", "Delicate cherry blossom etched glass.", Rarity.EPIC, 750, 34),
     AURORA_PRISM("aurora_prism", "Aurora Prism", "Iridescent northern lights glass.", Rarity.EPIC, 850, 40),
-    FROSTED_ICE("frosted_ice", "Frosted Ice", "Chilled translucent glacial tubes.", Rarity.RARE, 500, 24)
+    PLASMA_COIL("plasma_coil", "Plasma Coil", "High-voltage Tesla copper-coil rings.", Rarity.EPIC, 950, 44),
+    GOLDEN_FLASK("golden_flask", "Golden Flask", "Royal gilded rimmed vessels.", Rarity.LEGENDARY, 1200, 55),
+    ROYAL_AMETHYST("royal_amethyst", "Royal Crown", "Velvet amethyst glass with gold filigrees.", Rarity.LEGENDARY, 1300, 58),
+    HOLO_PRISM("holo_prism", "Holo Prism", "Dynamic rainbow holographic refraction.", Rarity.LEGENDARY, 1450, 68)
 }
 
 enum class ThemePack(
@@ -247,11 +261,18 @@ enum class ThemePack(
 ) {
     COSMIC_NEON("cosmic_neon", "Cosmic Neon", "Galaxy-inspired purple & neon blue.", Rarity.COMMON, 0, 0),
     CANDY_DREAM("candy_dream", "Candy Dream", "Pink, mint & dreamy pastel glow.", Rarity.RARE, 450, 20),
-    CYBERPUNK("cyberpunk", "Cyberpunk", "Dark futuristic neon city grid.", Rarity.EPIC, 800, 35),
-    AURORA("aurora", "Aurora", "Emerald, cyan & violet sky waves.", Rarity.EPIC, 850, 38),
-    GOLDEN_LUXE("golden_luxe", "Golden Luxe", "Obsidian midnight & royal gold.", Rarity.LEGENDARY, 1300, 60),
     OCEAN_DREAM("ocean_dream", "Ocean Dream", "Deep abyssal turquoise shimmer.", Rarity.RARE, 500, 22),
-    RAINBOW_POP("rainbow_pop", "Rainbow Pop", "Bright high-energy cosmic pop.", Rarity.LEGENDARY, 1500, 70)
+    SAKURA_NIGHT("sakura_night", "Sakura Night", "Moonlit indigo & glowing cherry petals.", Rarity.RARE, 500, 22),
+    EMERALD_ZEN("emerald_zen", "Jade Sanctuary", "Deep misty emerald & sunlit bamboo.", Rarity.RARE, 550, 24),
+    CYBERPUNK("cyberpunk", "Cyberpunk", "Dark futuristic neon city grid.", Rarity.EPIC, 800, 35),
+    VOLCANO_FORGE("volcano_forge", "Magma Forge", "Basalt obsidian & blazing ember skies.", Rarity.EPIC, 800, 35),
+    AURORA("aurora", "Aurora", "Emerald, cyan & violet sky waves.", Rarity.EPIC, 850, 38),
+    SUNSET_VAPOR("sunset_vapor", "Vapor Sunset", "Synthwave magenta horizon & tangerine glow.", Rarity.EPIC, 850, 38),
+    ARCTIC_CRYSTAL("arctic_crystal", "Arctic Spire", "Glacial sapphire & crisp diamond frost.", Rarity.EPIC, 900, 40),
+    GOLDEN_LUXE("golden_luxe", "Golden Luxe", "Obsidian midnight & royal gold.", Rarity.LEGENDARY, 1300, 60),
+    ROYAL_GALAXY("royal_galaxy", "Imperial Nebula", "Velvet midnight & crimson-gold stardust.", Rarity.LEGENDARY, 1350, 62),
+    RAINBOW_POP("rainbow_pop", "Rainbow Pop", "Bright high-energy cosmic pop.", Rarity.LEGENDARY, 1500, 70),
+    PRISMATIC_NOVA("prismatic_nova", "Prismatic Nova", "Radiant gold & diamond cosmic rays.", Rarity.LEGENDARY, 1600, 72)
 }
 
 enum class ParticleSkin(
@@ -264,8 +285,14 @@ enum class ParticleSkin(
 ) {
     COSMIC_SPARK("cosmic_spark", "Cosmic Spark", "Crisp neon star sparks.", Rarity.COMMON, 0, 0),
     STARLIGHT("starlight", "Starlight", "Golden four-point star bursts.", Rarity.RARE, 350, 15),
+    SAKURA_PETALS("sakura_petals", "Sakura Petals", "Drifting pink cherry blossom petals.", Rarity.RARE, 400, 18),
+    HEART_BLOOM("heart_bloom", "Neon Hearts", "Glowing magenta & rose heart sparks.", Rarity.RARE, 450, 20),
     RAINBOW_TRAIL("rainbow_trail", "Rainbow Trail", "Multicolor celebratory arcs.", Rarity.EPIC, 750, 32),
-    DIAMOND_DUST("diamond_dust", "Diamond Dust", "Glittering prism shards.", Rarity.LEGENDARY, 1100, 48)
+    PLASMA_RINGS("plasma_rings", "Plasma Rings", "Expanding cyan & violet shockwave rings.", Rarity.EPIC, 750, 34),
+    EMERALD_FLORA("emerald_flora", "Jade Fireflies", "Luminous forest fireflies & emerald sparks.", Rarity.EPIC, 800, 36),
+    SOLAR_FLARE("solar_flare", "Solar Flare", "Blazing gold & magma comet embers.", Rarity.EPIC, 850, 38),
+    DIAMOND_DUST("diamond_dust", "Diamond Dust", "Glittering prism shards.", Rarity.LEGENDARY, 1100, 48),
+    SUPERNOVA("supernova", "Supernova", "Prismatic stardust, rings & gold stars.", Rarity.LEGENDARY, 1300, 58)
 }
 
 enum class AvatarOption(val id: String, val label: String, val emoji: String, val gemPrice: Int) {

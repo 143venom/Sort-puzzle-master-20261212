@@ -181,7 +181,9 @@ object LevelGenerator {
     }
 
     fun generateBossChallenge(bossTierIndex: Int): LevelSpec {
-        val mappedLevel = (bossTierIndex.coerceAtLeast(1)) * 25
+        val mappedLevel = CatalogData.bossChallenges
+            .firstOrNull { it.index == bossTierIndex }?.mappedCampaignLevel
+            ?: ((bossTierIndex.coerceAtLeast(1)) * 25)
         return generateCampaignLevel(mappedLevel).copy(
             mode = GameMode.BOSS_CHALLENGE,
             isBoss = true,

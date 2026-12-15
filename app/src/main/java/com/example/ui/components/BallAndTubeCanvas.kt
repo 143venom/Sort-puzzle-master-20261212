@@ -141,20 +141,26 @@ fun DrawScope.drawGlossy3DBall(
 
         val c = ball.color
 
-        // Neon / Fire / Rainbow outer bloom aura
-        if (skin == BallSkin.NEON || skin == BallSkin.FIRE || skin == BallSkin.RAINBOW) {
+        // Neon / Fire / Rainbow / Magma / Plasma / Singularity outer bloom aura
+        if (skin == BallSkin.NEON || skin == BallSkin.FIRE || skin == BallSkin.RAINBOW ||
+            skin == BallSkin.MAGMA || skin == BallSkin.BLACK_HOLE || skin == BallSkin.CYBER_CORE ||
+            skin == BallSkin.PLANET
+        ) {
             val auraColor = when (skin) {
-                BallSkin.FIRE -> Color(0xFFFF7A1A)
+                BallSkin.FIRE, BallSkin.MAGMA -> Color(0xFFFF6E1A)
                 BallSkin.RAINBOW -> ElectricCyan
+                BallSkin.BLACK_HOLE -> Color(0xFFFF40C8)
+                BallSkin.CYBER_CORE -> ElectricCyan
+                BallSkin.PLANET -> c.highlight
                 else -> c.glow
             }
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(auraColor.copy(alpha = 0.55f), Color.Transparent),
+                    colors = listOf(auraColor.copy(alpha = 0.58f), Color.Transparent),
                     center = center,
-                    radius = radius * 1.38f
+                    radius = radius * 1.40f
                 ),
-                radius = radius * 1.38f,
+                radius = radius * 1.40f,
                 center = center
             )
         }
@@ -170,6 +176,36 @@ fun DrawScope.drawGlossy3DBall(
                 ),
                 center = Offset(center.x - radius * 0.28f, center.y - radius * 0.28f),
                 radius = radius * 1.38f
+            )
+            BallSkin.MAGMA -> Brush.radialGradient(
+                colorStops = arrayOf(
+                    0.0f to Color(0xFFFFE57F),
+                    0.22f to c.primary,
+                    0.58f to Color(0xFF3E1512),
+                    1.0f to Color(0xFF140606)
+                ),
+                center = Offset(center.x - radius * 0.22f, center.y - radius * 0.22f),
+                radius = radius * 1.35f
+            )
+            BallSkin.BLACK_HOLE -> Brush.radialGradient(
+                colorStops = arrayOf(
+                    0.0f to Color(0xFF04020B),
+                    0.52f to Color(0xFF12062B),
+                    0.78f to c.primary,
+                    1.0f to c.highlight
+                ),
+                center = center,
+                radius = radius * 1.06f
+            )
+            BallSkin.PEARL -> Brush.radialGradient(
+                colorStops = arrayOf(
+                    0.0f to Color.White,
+                    0.38f to Color(0xFFFFF4FA),
+                    0.72f to c.highlight,
+                    1.0f to c.primary
+                ),
+                center = Offset(center.x - radius * 0.30f, center.y - radius * 0.32f),
+                radius = radius * 1.40f
             )
             BallSkin.ICE -> Brush.radialGradient(
                 colorStops = arrayOf(
@@ -300,6 +336,162 @@ fun DrawScope.drawGlossy3DBall(
                             strokeWidth = radius * 0.06f
                         )
                     }
+                }
+                BallSkin.PEARL -> {
+                    drawCircle(
+                        brush = Brush.sweepGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = 0.35f),
+                                Color(0x44FF9EDB),
+                                Color(0x4480F5FF),
+                                Color(0x44FFF29C),
+                                Color.White.copy(alpha = 0.35f)
+                            ),
+                            center = center
+                        ),
+                        radius = radius * 0.92f,
+                        center = center
+                    )
+                }
+                BallSkin.EMOJI -> {
+                    val eyeY = center.y - radius * 0.12f
+                    val eyeDx = radius * 0.30f
+                    drawCircle(color = Color(0xFF1A0836), radius = radius * 0.13f, center = Offset(center.x - eyeDx, eyeY))
+                    drawCircle(color = Color(0xFF1A0836), radius = radius * 0.13f, center = Offset(center.x + eyeDx, eyeY))
+                    drawCircle(color = Color.White, radius = radius * 0.048f, center = Offset(center.x - eyeDx - radius * 0.04f, eyeY - radius * 0.04f))
+                    drawCircle(color = Color.White, radius = radius * 0.048f, center = Offset(center.x + eyeDx - radius * 0.04f, eyeY - radius * 0.04f))
+                    drawOval(
+                        color = Color(0x66FF4D88),
+                        topLeft = Offset(center.x - radius * 0.56f, center.y + radius * 0.02f),
+                        size = Size(radius * 0.24f, radius * 0.14f)
+                    )
+                    drawOval(
+                        color = Color(0x66FF4D88),
+                        topLeft = Offset(center.x + radius * 0.32f, center.y + radius * 0.02f),
+                        size = Size(radius * 0.24f, radius * 0.14f)
+                    )
+                    drawArc(
+                        color = Color(0xFF1A0836),
+                        startAngle = 15f,
+                        sweepAngle = 150f,
+                        useCenter = false,
+                        topLeft = Offset(center.x - radius * 0.24f, center.y - radius * 0.02f),
+                        size = Size(radius * 0.48f, radius * 0.36f),
+                        style = Stroke(width = radius * 0.09f, cap = StrokeCap.Round)
+                    )
+                }
+                BallSkin.MAGMA -> {
+                    val veinColor = Color(0xFFFFD84D)
+                    val veins = listOf(
+                        Offset(-0.65f, -0.35f) to Offset(-0.10f, 0.05f),
+                        Offset(-0.10f, 0.05f) to Offset(0.55f, -0.45f),
+                        Offset(-0.10f, 0.05f) to Offset(0.18f, 0.70f),
+                        Offset(-0.55f, 0.42f) to Offset(0.18f, 0.25f)
+                    )
+                    veins.forEach { (a, b) ->
+                        val p1 = Offset(center.x + a.x * radius, center.y + a.y * radius)
+                        val p2 = Offset(center.x + b.x * radius, center.y + b.y * radius)
+                        drawLine(color = Color(0xFFFF6B1A), start = p1, end = p2, strokeWidth = radius * 0.14f, cap = StrokeCap.Round)
+                        drawLine(color = veinColor, start = p1, end = p2, strokeWidth = radius * 0.055f, cap = StrokeCap.Round)
+                    }
+                }
+                BallSkin.DISCO -> {
+                    val step = radius * 0.46f
+                    var row = -2
+                    while (row <= 2) {
+                        var col = -2
+                        while (col <= 2) {
+                            if ((row + col) % 2 == 0) {
+                                drawRect(
+                                    color = Color.White.copy(alpha = 0.38f),
+                                    topLeft = Offset(center.x + col * step - step * 0.45f, center.y + row * step - step * 0.45f),
+                                    size = Size(step * 0.86f, step * 0.86f)
+                                )
+                            } else {
+                                drawRect(
+                                    color = Color.Black.copy(alpha = 0.22f),
+                                    topLeft = Offset(center.x + col * step - step * 0.45f, center.y + row * step - step * 0.45f),
+                                    size = Size(step * 0.86f, step * 0.86f)
+                                )
+                            }
+                            col++
+                        }
+                        row++
+                    }
+                }
+                BallSkin.PLANET -> {
+                    rotate(-22f, pivot = center) {
+                        drawOval(
+                            color = Color.White.copy(alpha = 0.72f),
+                            topLeft = Offset(center.x - radius * 0.96f, center.y - radius * 0.26f),
+                            size = Size(radius * 1.92f, radius * 0.52f),
+                            style = Stroke(width = radius * 0.14f)
+                        )
+                        drawOval(
+                            color = GoldBright.copy(alpha = 0.85f),
+                            topLeft = Offset(center.x - radius * 0.88f, center.y - radius * 0.20f),
+                            size = Size(radius * 1.76f, radius * 0.40f),
+                            style = Stroke(width = radius * 0.06f)
+                        )
+                    }
+                }
+                BallSkin.CYBER_CORE -> {
+                    drawCircle(
+                        color = ElectricCyan.copy(alpha = 0.82f),
+                        radius = radius * 0.62f,
+                        center = center,
+                        style = Stroke(width = radius * 0.065f)
+                    )
+                    listOf(0f, 90f, 180f, 270f).forEach { deg ->
+                        val rad = deg * PI / 180.0
+                        drawLine(
+                            color = Color.White.copy(alpha = 0.85f),
+                            start = Offset(center.x + (cos(rad) * radius * 0.44f).toFloat(), center.y + (sin(rad) * radius * 0.44f).toFloat()),
+                            end = Offset(center.x + (cos(rad) * radius * 0.88f).toFloat(), center.y + (sin(rad) * radius * 0.88f).toFloat()),
+                            strokeWidth = radius * 0.07f,
+                            cap = StrokeCap.Round
+                        )
+                    }
+                    drawCircle(color = Color.White, radius = radius * 0.16f, center = center)
+                }
+                BallSkin.DRAGON_EYE -> {
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(GoldBright, c.primary, Color(0xFF1A040A)),
+                            center = center,
+                            radius = radius * 0.78f
+                        ),
+                        radius = radius * 0.72f,
+                        center = center
+                    )
+                    drawOval(
+                        color = Color(0xFF0A020C),
+                        topLeft = Offset(center.x - radius * 0.16f, center.y - radius * 0.58f),
+                        size = Size(radius * 0.32f, radius * 1.16f)
+                    )
+                    drawCircle(
+                        color = GoldBright.copy(alpha = 0.85f),
+                        radius = radius * 0.72f,
+                        center = center,
+                        style = Stroke(width = radius * 0.07f)
+                    )
+                }
+                BallSkin.BLACK_HOLE -> {
+                    drawCircle(
+                        brush = Brush.sweepGradient(
+                            colors = listOf(
+                                c.highlight,
+                                GoldBright,
+                                NeonMagenta,
+                                c.highlight
+                            ),
+                            center = center
+                        ),
+                        radius = radius * 0.78f,
+                        center = center,
+                        style = Stroke(width = radius * 0.15f)
+                    )
+                    drawCircle(color = Color(0xFF05010E), radius = radius * 0.56f, center = center)
                 }
                 else -> Unit
             }
@@ -484,10 +676,16 @@ fun GlassTubeView(
         isSelected -> ElectricCyan
         tube.isCompleted -> EmeraldNeon
         tubeSkin == TubeSkin.NEON_RIM -> ElectricCyan.copy(alpha = 0.88f)
+        tubeSkin == TubeSkin.ROSE_QUARTZ -> Color(0xFFFF88C2).copy(alpha = 0.92f)
+        tubeSkin == TubeSkin.BAMBOO_ZEN -> Color(0xFF42F58D).copy(alpha = 0.90f)
+        tubeSkin == TubeSkin.SAKURA_VIAL -> Color(0xFFFFB2DC).copy(alpha = 0.92f)
+        tubeSkin == TubeSkin.PLASMA_COIL -> Color(0xFF00E5FF).copy(alpha = 0.94f)
         tubeSkin == TubeSkin.GOLDEN_FLASK -> GoldBright.copy(alpha = 0.92f)
         tubeSkin == TubeSkin.CYBER_LAB -> NeonMagenta.copy(alpha = 0.88f)
         tubeSkin == TubeSkin.AURORA_PRISM -> Color(0xFF36F9B8).copy(alpha = 0.88f)
         tubeSkin == TubeSkin.FROSTED_ICE -> Color(0xFFBDF5FF).copy(alpha = 0.92f)
+        tubeSkin == TubeSkin.ROYAL_AMETHYST -> Color(0xFFD57BFF).copy(alpha = 0.92f)
+        tubeSkin == TubeSkin.HOLO_PRISM -> Color(0xFFFFF08A).copy(alpha = 0.94f)
         else -> Color.White.copy(alpha = 0.72f)
     }
 
@@ -596,13 +794,22 @@ fun GlassTubeView(
                 close()
             }
 
-            // Translucent glass body interior gradient
+            // Translucent glass body interior gradient tuned per TubeSkin
+            val tintBody = when (tubeSkin) {
+                TubeSkin.ROSE_QUARTZ -> Color(0xFF54143B)
+                TubeSkin.BAMBOO_ZEN -> Color(0xFF073B23)
+                TubeSkin.SAKURA_VIAL -> Color(0xFF47123B)
+                TubeSkin.ROYAL_AMETHYST -> Color(0xFF2B0A52)
+                TubeSkin.GOLDEN_FLASK -> Color(0xFF3D2404)
+                TubeSkin.FROSTED_ICE -> Color(0xFF153E5C)
+                else -> Color(0xFF1A0B46)
+            }
             drawPath(
                 path = tubePath,
                 brush = Brush.horizontalGradient(
                     colorStops = arrayOf(
-                        0.0f to Color.White.copy(alpha = if (tubeSkin == TubeSkin.FROSTED_ICE) 0.28f else 0.20f),
-                        0.22f to Color(0xFF1A0B46).copy(alpha = 0.30f),
+                        0.0f to Color.White.copy(alpha = if (tubeSkin == TubeSkin.FROSTED_ICE) 0.30f else 0.20f),
+                        0.22f to tintBody.copy(alpha = 0.34f),
                         0.68f to Color(0xFF0A0320).copy(alpha = 0.42f),
                         0.90f to Color.White.copy(alpha = 0.14f),
                         1.0f to Color.White.copy(alpha = 0.24f)
@@ -710,17 +917,84 @@ fun GlassTubeView(
                 style = Stroke(width = 3.2.dp.toPx(), cap = StrokeCap.Round)
             )
 
-            // Cyber lab calibration ticks
-            if (tubeSkin == TubeSkin.CYBER_LAB) {
-                for (tick in 1 until tube.capacity) {
-                    val ty = bodyBottom - slotHeight * tick
-                    drawLine(
-                        color = ElectricCyan.copy(alpha = 0.55f),
-                        start = Offset(bodyLeft + 2.dp.toPx(), ty),
-                        end = Offset(bodyLeft + 9.dp.toPx(), ty),
-                        strokeWidth = 1.6.dp.toPx()
-                    )
+            // Special TubeSkin structural ornaments
+            when (tubeSkin) {
+                TubeSkin.CYBER_LAB -> {
+                    for (tick in 1 until tube.capacity) {
+                        val ty = bodyBottom - slotHeight * tick
+                        drawLine(
+                            color = ElectricCyan.copy(alpha = 0.55f),
+                            start = Offset(bodyLeft + 2.dp.toPx(), ty),
+                            end = Offset(bodyLeft + 9.dp.toPx(), ty),
+                            strokeWidth = 1.6.dp.toPx()
+                        )
+                    }
                 }
+                TubeSkin.BAMBOO_ZEN -> {
+                    for (node in 1 until tube.capacity) {
+                        val ny = bodyBottom - slotHeight * node
+                        drawLine(
+                            color = Color(0xFF7BFFB5).copy(alpha = 0.72f),
+                            start = Offset(bodyLeft - 1.5.dp.toPx(), ny),
+                            end = Offset(bodyRight + 1.5.dp.toPx(), ny),
+                            strokeWidth = 2.4.dp.toPx(),
+                            cap = StrokeCap.Round
+                        )
+                    }
+                }
+                TubeSkin.PLASMA_COIL -> {
+                    listOf(topPad + 16.dp.toPx(), bodyBottom - bottomRadius - 6.dp.toPx()).forEach { cy ->
+                        drawLine(
+                            color = Color(0xFFFFA53B),
+                            start = Offset(bodyLeft - 2.dp.toPx(), cy),
+                            end = Offset(bodyRight + 2.dp.toPx(), cy),
+                            strokeWidth = 3.2.dp.toPx(),
+                            cap = StrokeCap.Round
+                        )
+                        drawLine(
+                            color = ElectricCyan,
+                            start = Offset(bodyLeft - 2.dp.toPx(), cy + 3.dp.toPx()),
+                            end = Offset(bodyRight + 2.dp.toPx(), cy + 3.dp.toPx()),
+                            strokeWidth = 1.6.dp.toPx(),
+                            cap = StrokeCap.Round
+                        )
+                    }
+                }
+                TubeSkin.ROYAL_AMETHYST -> {
+                    val bandY = topPad + 14.dp.toPx()
+                    drawLine(
+                        color = GoldBright,
+                        start = Offset(bodyLeft - 1.dp.toPx(), bandY),
+                        end = Offset(bodyRight + 1.dp.toPx(), bandY),
+                        strokeWidth = 3.dp.toPx(),
+                        cap = StrokeCap.Round
+                    )
+                    drawCircle(color = NeonMagenta, radius = 3.2.dp.toPx(), center = Offset(size.width * 0.5f, bandY))
+                }
+                TubeSkin.SAKURA_VIAL -> {
+                    listOf(0.32f, 0.65f).forEach { yFrac ->
+                        val py = topPad + (bodyBottom - topPad) * yFrac
+                        drawCircle(color = Color(0xFFFFB8DE).copy(alpha = 0.75f), radius = 3.2.dp.toPx(), center = Offset(bodyRight - 7.dp.toPx(), py))
+                        drawCircle(color = Color.White.copy(alpha = 0.8f), radius = 1.2.dp.toPx(), center = Offset(bodyRight - 7.dp.toPx(), py))
+                    }
+                }
+                TubeSkin.HOLO_PRISM -> {
+                    clipPath(tubePath) {
+                        drawRect(
+                            brush = Brush.linearGradient(
+                                colors = listOf(
+                                    Color(0x28FF3E9D),
+                                    Color(0x28FFD84D),
+                                    Color(0x2800F0FF),
+                                    Color(0x289C27FF)
+                                )
+                            ),
+                            topLeft = Offset(bodyLeft, topPad),
+                            size = Size(bodyWidth, bodyBottom - topPad)
+                        )
+                    }
+                }
+                else -> Unit
             }
         }
 

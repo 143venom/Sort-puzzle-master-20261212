@@ -40,11 +40,16 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VpnKey
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -112,11 +117,13 @@ import kotlin.math.sin
 fun GameplayScreen(
     state: GameplayUiState,
     progress: PlayerProgress,
+    isLoadingRewardedAd: Boolean,
     onTubeTap: (Int) -> Unit,
     onPause: () -> Unit,
     onRestart: () -> Unit,
     onBoosterClick: (BoosterType) -> Unit,
-    onConfirmBooster: () -> Unit,
+    onConfirmBoosterCoins: () -> Unit,
+    onWatchAdForBooster: (BoosterType) -> Unit,
     onDismissBoosterConfirm: () -> Unit,
     onClearToast: () -> Unit,
     onOpenShop: () -> Unit,
@@ -126,7 +133,8 @@ fun GameplayScreen(
     onNextLevel: () -> Unit,
     onHome: () -> Unit,
     onClaimDoubleReward: () -> Unit,
-    onContinueDefeat: () -> Unit,
+    onContinueDefeatCoins: () -> Unit,
+    onContinueDefeatAd: () -> Unit,
     onOpenFlexCard: () -> Unit
 ) {
     val ballSkin = BallSkin.entries.firstOrNull { it.id == progress.selectedBallSkin } ?: BallSkin.CLASSIC
@@ -465,6 +473,7 @@ fun GameplayScreen(
                     icon = Icons.AutoMirrored.Filled.Undo,
                     count = progress.boosters[BoosterType.UNDO] ?: 0,
                     coinCost = BoosterType.UNDO.coinPrice,
+                    freeRemaining = state.freeUndosRemaining,
                     onClick = { onBoosterClick(BoosterType.UNDO) },
                     modifier = Modifier.weight(1f).testTag("booster_undo")
                 )
@@ -638,33 +647,74 @@ fun GameplayScreen(
             DefeatOverlay(
                 levelNumber = state.levelSpec.levelNumber,
                 coins = progress.coins,
-                onContinueWithCoins = onContinueDefeat,
+                isLoadingRewardedAd = isLoadingRewardedAd,
+                onContinueWithCoins = onContinueDefeatCoins,
+                onContinueWithAd = onContinueDefeatAd,
                 onRetry = onRestart,
                 onHome = onHome
             )
         }
 
         state.boosterConfirmPrompt?.let { booster ->
+            val canAffordCoins = progress.coins >= booster.coinPrice
             AlertDialog(
                 onDismissRequest = onDismissBoosterConfirm,
                 containerColor = Color(0xFF210E4A),
                 title = {
                     Text(
-                        text = "Use ${booster.title}?",
+                        text = "Activate ${booster.title}",
                         style = MaterialTheme.typography.titleLarge.copy(color = Color.White)
                     )
                 },
                 text = {
-                    Text(
-                        text = "${booster.description}\n\nYou have 0 left. Activate once for ${booster.coinPrice} Coins?",
-                        style = MaterialTheme.typography.bodyLarge.copy(color = TextSecondary)
-                    )
-                },
-                confirmButton = {
-                    TextButton(onClick = onConfirmBooster) {
-                        Text("Use (${booster.coinPrice} Coins)", color = GoldBright, fontWeight = FontWeight.Bold)
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(
+                            text = "${booster.description}\n\nYou have 0 ${booster.title} in stock. Watch a short Rewarded Ad for free or use ${booster.coinPrice} Coins.",
+                            style = MaterialTheme.typography.bodyLarge.copy(color = TextSecondary)
+                        )
+                        Button(
+                            onClick = { onWatchAdForBooster(booster) },
+                            enabled = !isLoadingRewardedAd,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = EmeraldNeon,
+                                contentColor = Color(0xFF062916)
+                            ),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("booster_prompt_watch_ad")
+                        ) {
+                            if (isLoadingRewardedAd) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(18.dp),
+                                    strokeWidth = 2.dp,
+                                    color = Color(0xFF062916)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("Loading Ad...", fontWeight = FontWeight.Bold)
+                            } else {
+                                Icon(Icons.Default.VideoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("Watch Ad (Free)", fontWeight = FontWeight.Bold)
+                            }
+                        }
+                        OutlinedButton(
+                            onClick = onConfirmBoosterCoins,
+                            enabled = canAffordCoins && !isLoadingRewardedAd,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("booster_prompt_spend_coins")
+                        ) {
+                            Text(
+                                text = if (canAffordCoins) "Spend ${booster.coinPrice} Coins" else "Need ${booster.coinPrice} Coins (Have ${progress.coins})",
+                                color = if (canAffordCoins) GoldBright else TextSecondary,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                     }
                 },
+                confirmButton = {},
                 dismissButton = {
                     TextButton(onClick = onDismissBoosterConfirm) {
                         Text("Cancel", color = TextSecondary)
@@ -759,7 +809,8 @@ private fun BoosterButton(
     coinCost: Int,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    isActive: Boolean = false
+    isActive: Boolean = false,
+    freeRemaining: Int = 0
 ) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
@@ -831,20 +882,37 @@ private fun BoosterButton(
             }
         }
 
-        // Floating Count / Coin Badge
+        // Floating Free / Count / Coin+Ad Badge
+        val badgeText = when {
+            freeRemaining > 0 -> "FREE"
+            count > 0 -> count.toString()
+            else -> "${coinCost}c"
+        }
+        val badgeBg = when {
+            freeRemaining > 0 -> EmeraldNeon
+            count > 0 -> Color(0xFFFF2E55)
+            else -> GoldBright
+        }
+        val badgeFg = when {
+            freeRemaining > 0 -> Color(0xFF042614)
+            count > 0 -> Color.White
+            else -> Color.Black
+        }
+
         Box(
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .clip(RoundedCornerShape(999.dp))
-                .background(if (count > 0) Color(0xFFFF2E55) else GoldBright)
+                .background(badgeBg)
                 .border(1.2.dp, Color.White, RoundedCornerShape(999.dp))
                 .padding(horizontal = 5.dp, vertical = 1.dp)
         ) {
             Text(
-                text = if (count > 0) count.toString() else "$coinCost",
+                text = badgeText,
                 style = MaterialTheme.typography.labelSmall.copy(
-                    color = if (count > 0) Color.White else Color.Black,
-                    fontSize = 9.sp
+                    color = badgeFg,
+                    fontSize = 8.5.sp,
+                    fontWeight = FontWeight.ExtraBold
                 )
             )
         }

@@ -24,6 +24,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.LocalFireDepartment
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Whatshot
 import androidx.compose.material3.Icon
@@ -41,10 +42,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ads.AdRemoteConfig
 import com.example.engine.CatalogData
 import com.example.model.PlayerProgress
 import com.example.ui.components.ArcadePillButton
 import com.example.ui.components.GlassCard
+import com.example.ui.components.NativeAdCard
 import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.EmeraldDark
 import com.example.ui.theme.EmeraldNeon
@@ -60,6 +63,8 @@ fun DailyAndEventsScreen(
     todayDateKey: String,
     weekKey: String,
     dailyRewardReady: Boolean,
+    adConfig: AdRemoteConfig,
+    sdksInitialized: Boolean,
     onBack: () -> Unit,
     onClaimDailyReward: () -> Unit,
     onPlayDailyChallenge: () -> Unit,
@@ -252,43 +257,69 @@ fun DailyAndEventsScreen(
                 }
             }
 
-            // Special Boss Arena
+            // Special Boss Arena (Campaign-gated Boss Stages)
             GlassCard(modifier = Modifier.fillMaxWidth(), borderColor = GoldBright.copy(alpha = 0.6f)) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Text("Special Boss Arena", style = MaterialTheme.typography.titleLarge.copy(color = GoldBright))
                     Text(
-                        text = "Challenge high-stakes milestone puzzles with mixed obstacles and extra gem drops.",
+                        text = "Complete required campaign stages to unlock each high-stakes Boss Puzzle (${progress.completedLevelsCount} completed).",
                         style = MaterialTheme.typography.bodyMedium.copy(color = TextSecondary)
                     )
                     Spacer(modifier = Modifier.height(10.dp))
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf(
-                            1 to "Boss #1 • Lv.25",
-                            2 to "Boss #2 • Lv.50",
-                            3 to "Boss #3 • Lv.100",
-                            4 to "Boss #4 • Lv.150"
-                        ).chunked(2).forEach { pair ->
+                        CatalogData.bossChallenges.chunked(2).forEach { pair ->
                             Row(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                pair.forEach { (bossIdx, label) ->
-                                    ArcadePillButton(
-                                        text = label,
-                                        onClick = { onPlayBossChallenge(bossIdx) },
-                                        height = 44.dp,
-                                        compact = true,
-                                        gradientColors = listOf(GoldBright, Color(0xFFD65100)),
-                                        glowColor = GoldBright,
+                                pair.forEach { boss ->
+                                    val unlocked = CatalogData.isBossUnlocked(boss.index, progress)
+                                    Column(
                                         modifier = Modifier.weight(1f),
-                                        testTag = "boss_arena_$bossIdx"
-                                    )
+                                        horizontalAlignment = Alignment.CenterHorizontally
+                                    ) {
+                                        ArcadePillButton(
+                                            text = boss.title,
+                                            icon = if (unlocked) Icons.Default.Whatshot else Icons.Default.Lock,
+                                            onClick = { onPlayBossChallenge(boss.index) },
+                                            height = 44.dp,
+                                            compact = true,
+                                            gradientColors = if (unlocked) {
+                                                listOf(GoldBright, Color(0xFFD65100))
+                                            } else {
+                                                listOf(Color(0xFF47376B), Color(0xFF2B1E4A))
+                                            },
+                                            glowColor = if (unlocked) GoldBright else Color.Transparent,
+                                            modifier = Modifier.fillMaxWidth(),
+                                            testTag = "boss_arena_${boss.index}"
+                                        )
+                                        Spacer(modifier = Modifier.height(3.dp))
+                                        Text(
+                                            text = if (unlocked) {
+                                                "Unlocked • Ready!"
+                                            } else {
+                                                "Req: ${progress.completedLevelsCount}/${boss.requiredCompletedLevels} levels"
+                                            },
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                color = if (unlocked) EmeraldNeon else TextSecondary,
+                                                fontSize = 10.sp
+                                            ),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
                 }
             }
+
+            NativeAdCard(
+                config = adConfig,
+                sdksInitialized = sdksInitialized,
+                modifier = Modifier.fillMaxWidth()
+            )
 
             Spacer(modifier = Modifier.height(12.dp))
         }

@@ -1,3 +1,5 @@
 <resources>
     <string name="app_name">Color Sort Master</string>
+    <!-- Official Google Mobile Ads sample App ID for safe dev/testing; replace with your production AdMob App ID before Play Store release -->
+    <string name="admob_app_id" translatable="false">ca-app-pub-3940256099942544~3347511713</string>
 </resources>

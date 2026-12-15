@@ -20,6 +20,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.filled.DeleteForever
+import androidx.compose.material.icons.filled.PrivacyTip
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -46,6 +48,7 @@ import com.example.model.GameSettings
 import com.example.ui.components.ArcadePillButton
 import com.example.ui.components.GlassCard
 import com.example.ui.theme.ElectricCyan
+import com.example.ui.theme.EmeraldDark
 import com.example.ui.theme.EmeraldNeon
 import com.example.ui.theme.GoldBright
 import com.example.ui.theme.HotPink
@@ -54,9 +57,14 @@ import com.example.ui.theme.TextSecondary
 @Composable
 fun SettingsScreen(
     settings: GameSettings,
+    adSyncStatus: String,
+    waterfallSummary: String,
+    isPrivacyOptionsRequired: Boolean,
     onBack: () -> Unit,
     onUpdateSettings: ((GameSettings) -> GameSettings) -> Unit,
     onOpenTutorial: () -> Unit,
+    onOpenPrivacyOptions: () -> Unit,
+    onRefreshAdConfig: () -> Unit,
     onResetProgress: () -> Unit
 ) {
     val scroll = rememberScrollState()
@@ -140,7 +148,36 @@ fun SettingsScreen(
                 }
             }
 
-            // Tutorial, Privacy, About & Reset
+            // Privacy, Ad Consent & Remote Mediation Status (Play Console Compliance)
+            GlassCard(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Privacy & Ad Mediation", style = MaterialTheme.typography.titleLarge.copy(color = ElectricCyan))
+                    Text(
+                        text = "Networks: $waterfallSummary\nConfig Status: $adSyncStatus",
+                        style = MaterialTheme.typography.bodyMedium.copy(color = TextSecondary)
+                    )
+                    if (isPrivacyOptionsRequired) {
+                        ArcadePillButton(
+                            text = "Privacy & Ad Consent Options",
+                            onClick = onOpenPrivacyOptions,
+                            icon = Icons.Default.PrivacyTip,
+                            gradientColors = listOf(EmeraldNeon, EmeraldDark),
+                            glowColor = EmeraldNeon,
+                            modifier = Modifier.fillMaxWidth(),
+                            testTag = "settings_privacy_options_button"
+                        )
+                    }
+                    ArcadePillButton(
+                        text = "Sync Live Ad Units",
+                        onClick = onRefreshAdConfig,
+                        icon = Icons.Default.Refresh,
+                        modifier = Modifier.fillMaxWidth(),
+                        testTag = "settings_sync_ads_button"
+                    )
+                }
+            }
+
+            // Tutorial, About & Reset
             GlassCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     ArcadePillButton(
@@ -150,7 +187,7 @@ fun SettingsScreen(
                         modifier = Modifier.fillMaxWidth()
                     )
                     Text(
-                        text = "Privacy & About: Color Sort Master 2026 stores your game progress locally on your device. No personal data is transmitted externally.",
+                        text = "Privacy & Data Notice: Puzzle progress is stored locally on your device. Ad units sync from Firebase Realtime Database, and ads are served via Google AdMob, Meta Audience Network, and Unity Ads according to your consent choices.",
                         style = MaterialTheme.typography.bodyMedium.copy(color = TextSecondary)
                     )
                     ArcadePillButton(

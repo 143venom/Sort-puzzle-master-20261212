@@ -603,7 +603,9 @@ fun CosmicBonusBanner(
     actionLabel: String,
     onAction: () -> Unit,
     modifier: Modifier = Modifier,
-    actionTestTag: String? = null
+    actionTestTag: String? = null,
+    actionGradientColors: List<Color> = listOf(GoldBright, GoldAmber),
+    actionGlowColor: Color = GoldBright
 ) {
     GlassCard(
         modifier = modifier.fillMaxWidth(),
@@ -652,8 +654,8 @@ fun CosmicBonusBanner(
                 onClick = onAction,
                 height = 42.dp,
                 compact = true,
-                gradientColors = listOf(GoldBright, GoldAmber),
-                glowColor = GoldBright,
+                gradientColors = actionGradientColors,
+                glowColor = actionGlowColor,
                 testTag = actionTestTag
             )
         }

@@ -170,6 +170,125 @@ object GamePalettes {
         playEnd = Color(0xFF12A854)
     )
 
+    val SakuraNight = GameThemePalette(
+        id = "sakura_night",
+        bgTop = Color(0xFF170B2B),
+        bgMid = Color(0xFF38164D),
+        bgBottom = Color(0xFF210E36),
+        nebulaGlow1 = Color(0xFFFF7EB6),
+        nebulaGlow2 = Color(0xFFFFB8D9),
+        cardBg = Color(0xCC2C1347),
+        cardBorder = Color(0x88FF9ECC),
+        accentPrimary = Color(0xFFFF9AD5),
+        accentSecondary = Color(0xFFFFD1E8),
+        buttonGoldStart = Color(0xFFFFDF73),
+        buttonGoldEnd = Color(0xFFFF82A9),
+        playStart = Color(0xFFFF6EB4),
+        playEnd = Color(0xFFC91E76)
+    )
+
+    val EmeraldZen = GameThemePalette(
+        id = "emerald_zen",
+        bgTop = Color(0xFF041A15),
+        bgMid = Color(0xFF0B382C),
+        bgBottom = Color(0xFF062119),
+        nebulaGlow1 = Color(0xFF22F29D),
+        nebulaGlow2 = Color(0xFF9DF763),
+        cardBg = Color(0xCC0A2E24),
+        cardBorder = Color(0x7736F5A8),
+        accentPrimary = Color(0xFF39F5A8),
+        accentSecondary = Color(0xFFB4FF6B),
+        buttonGoldStart = Color(0xFFFFE15A),
+        buttonGoldEnd = Color(0xFFF59D18),
+        playStart = Color(0xFF2CF296),
+        playEnd = Color(0xFF0E9454)
+    )
+
+    val VolcanoForge = GameThemePalette(
+        id = "volcano_forge",
+        bgTop = Color(0xFF160708),
+        bgMid = Color(0xFF36100D),
+        bgBottom = Color(0xFF1A080C),
+        nebulaGlow1 = Color(0xFFFF521B),
+        nebulaGlow2 = Color(0xFFFFB627),
+        cardBg = Color(0xCC2E100E),
+        cardBorder = Color(0x88FF6D2E),
+        accentPrimary = Color(0xFFFF7A2F),
+        accentSecondary = Color(0xFFFFCE3B),
+        buttonGoldStart = Color(0xFFFFDF54),
+        buttonGoldEnd = Color(0xFFFF5900),
+        playStart = Color(0xFFFF881F),
+        playEnd = Color(0xFFD62B00)
+    )
+
+    val SunsetVapor = GameThemePalette(
+        id = "sunset_vapor",
+        bgTop = Color(0xFF1B093B),
+        bgMid = Color(0xFF541463),
+        bgBottom = Color(0xFF2D0D4A),
+        nebulaGlow1 = Color(0xFFFF4D88),
+        nebulaGlow2 = Color(0xFFFFA53B),
+        cardBg = Color(0xCC3C1254),
+        cardBorder = Color(0x88FF72B6),
+        accentPrimary = Color(0xFFFF9E44),
+        accentSecondary = Color(0xFF00F0FF),
+        buttonGoldStart = Color(0xFFFFDC52),
+        buttonGoldEnd = Color(0xFFFF4D88),
+        playStart = Color(0xFFFF6D3B),
+        playEnd = Color(0xFFD91E76)
+    )
+
+    val ArcticCrystal = GameThemePalette(
+        id = "arctic_crystal",
+        bgTop = Color(0xFF07162E),
+        bgMid = Color(0xFF10315E),
+        bgBottom = Color(0xFF0A2040),
+        nebulaGlow1 = Color(0xFF66E3FF),
+        nebulaGlow2 = Color(0xFFB5CCFF),
+        cardBg = Color(0xCC0D2852),
+        cardBorder = Color(0x8899ECFF),
+        accentPrimary = Color(0xFF8FF0FF),
+        accentSecondary = Color(0xFFBDE0FF),
+        buttonGoldStart = Color(0xFFFFE57F),
+        buttonGoldEnd = Color(0xFF4FC3F7),
+        playStart = Color(0xFF3CE8FF),
+        playEnd = Color(0xFF0077CC)
+    )
+
+    val RoyalGalaxy = GameThemePalette(
+        id = "royal_galaxy",
+        bgTop = Color(0xFF100421),
+        bgMid = Color(0xFF2B0B45),
+        bgBottom = Color(0xFF16052B),
+        nebulaGlow1 = Color(0xFFD92680),
+        nebulaGlow2 = Color(0xFFFFC94D),
+        cardBg = Color(0xCC240A3D),
+        cardBorder = Color(0x88FFCA57),
+        accentPrimary = Color(0xFFFFCF5C),
+        accentSecondary = Color(0xFFFF4098),
+        buttonGoldStart = Color(0xFFFFEB80),
+        buttonGoldEnd = Color(0xFFE07700),
+        playStart = Color(0xFFFFC83D),
+        playEnd = Color(0xFFC25E00)
+    )
+
+    val PrismaticNova = GameThemePalette(
+        id = "prismatic_nova",
+        bgTop = Color(0xFF120C2E),
+        bgMid = Color(0xFF281C5E),
+        bgBottom = Color(0xFF14113D),
+        nebulaGlow1 = Color(0xFF4DF4FF),
+        nebulaGlow2 = Color(0xFFFF66CC),
+        cardBg = Color(0xCC21174F),
+        cardBorder = Color(0x99FFF099),
+        accentPrimary = Color(0xFFFFF280),
+        accentSecondary = Color(0xFF66F7FF),
+        buttonGoldStart = Color(0xFFFFF094),
+        buttonGoldEnd = Color(0xFFFF88C2),
+        playStart = Color(0xFF52FA9B),
+        playEnd = Color(0xFF00B4D8)
+    )
+
     fun byId(id: String): GameThemePalette = when (id) {
         CandyDream.id -> CandyDream
         Cyberpunk.id -> Cyberpunk
@@ -177,6 +296,13 @@ object GamePalettes {
         GoldenLuxe.id -> GoldenLuxe
         OceanDream.id -> OceanDream
         RainbowPop.id -> RainbowPop
+        SakuraNight.id -> SakuraNight
+        EmeraldZen.id -> EmeraldZen
+        VolcanoForge.id -> VolcanoForge
+        SunsetVapor.id -> SunsetVapor
+        ArcticCrystal.id -> ArcticCrystal
+        RoyalGalaxy.id -> RoyalGalaxy
+        PrismaticNova.id -> PrismaticNova
         else -> CosmicNeon
     }
 }

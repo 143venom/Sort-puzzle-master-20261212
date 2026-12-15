@@ -80,6 +80,8 @@ class ProgressRepository(private val context: Context) {
         root.put("streakCount", p.streakCount)
         root.put("lastDailyClaimDate", p.lastDailyClaimDate)
         root.put("claimedRewardDayIndex", p.claimedRewardDayIndex)
+        root.put("supplyDropDate", p.supplyDropDate)
+        root.put("supplyDropCountToday", p.supplyDropCountToday)
 
         root.put("completedLevelStars", JSONObject().apply {
             p.completedLevelStars.forEach { (k, v) -> put(k.toString(), v) }
@@ -166,7 +168,7 @@ class ProgressRepository(private val context: Context) {
             }
 
             val statsObj = root.optJSONObject("stats")
-            val fastest = statsObj?.optInt("fastestWinSeconds", -1)?.takeIf { it > 0 }
+            val fastest = statsObj?.optInt("fastestWinSeconds", -1)?.takeIf { it >= 0 }
             val stats = if (statsObj != null) {
                 PlayerStats(
                     gamesPlayed = statsObj.optInt("gamesPlayed", 0),
@@ -228,6 +230,8 @@ class ProgressRepository(private val context: Context) {
                 streakCount = root.optInt("streakCount", 1).coerceAtLeast(1),
                 lastDailyClaimDate = root.optString("lastDailyClaimDate", ""),
                 claimedRewardDayIndex = root.optInt("claimedRewardDayIndex", 0),
+                supplyDropDate = root.optString("supplyDropDate", ""),
+                supplyDropCountToday = root.optInt("supplyDropCountToday", 0).coerceAtLeast(0),
                 completedDailyChallenges = stringSet("completedDailyChallenges", emptySet()),
                 completedWeeklyEvents = stringSet("completedWeeklyEvents", emptySet()),
                 unlockedAchievements = stringSet("unlockedAchievements", emptySet()),

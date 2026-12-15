@@ -57,12 +57,14 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ads.AdRemoteConfig
 import com.example.model.BoosterType
 import com.example.model.PlayerProgress
 import com.example.ui.components.ArcadePillButton
 import com.example.ui.components.CosmicBonusBanner
 import com.example.ui.components.CurrencyHeaderRow
 import com.example.ui.components.GlassCard
+import com.example.ui.components.NativeAdCard
 import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.EmeraldDark
 import com.example.ui.theme.EmeraldNeon
@@ -77,10 +79,16 @@ import com.example.ui.theme.TextSecondary
 @Composable
 fun ShopScreen(
     progress: PlayerProgress,
+    remainingSupplyDrops: Int,
+    adConfig: AdRemoteConfig,
+    sdksInitialized: Boolean,
+    isLoadingRewardedAd: Boolean,
     onBack: () -> Unit,
     onBuyBoosterPack: (BoosterType, Int, Int) -> Unit,
     onBuyAllBundle: (Int) -> Unit,
     onBuyCrate: (Int, Int, Int) -> Unit,
+    onBuyGemsWithCoins: (Int, Int) -> Unit,
+    onBuyKeysWithCoins: (Int, Int) -> Unit,
     onWatchRewardedAd: () -> Unit,
     onOpenColorLab: () -> Unit
 ) {
@@ -187,10 +195,24 @@ fun ShopScreen(
         ) {
             CosmicBonusBanner(
                 title = "COSMIC SUPPLY DROP",
-                subtitle = "Collect +120 Coins & +5 Gems boost",
-                actionLabel = "Claim",
-                onAction = onWatchRewardedAd,
-                actionTestTag = "shop_supply_drop_claim"
+                subtitle = if (remainingSupplyDrops > 0) {
+                    "+120 Coins & +5 Gems • Watch Ad ($remainingSupplyDrops left today)"
+                } else {
+                    "All 3 daily drops claimed • Resets tomorrow"
+                },
+                actionLabel = when {
+                    remainingSupplyDrops <= 0 -> "Done"
+                    isLoadingRewardedAd -> "..."
+                    else -> "Watch"
+                },
+                onAction = {
+                    if (remainingSupplyDrops > 0 && !isLoadingRewardedAd) {
+                        onWatchRewardedAd()
+                    }
+                },
+                actionTestTag = "shop_supply_drop_claim",
+                actionGradientColors = if (remainingSupplyDrops > 0) listOf(GoldBright, GoldAmber) else listOf(Color(0xFF47376B), Color(0xFF2B1E4A)),
+                actionGlowColor = if (remainingSupplyDrops > 0) GoldBright else Color.Transparent
             )
 
             if (tab == 0) {
@@ -403,6 +425,110 @@ fun ShopScreen(
                     }
                 }
 
+                // Coin -> Gem Exchange Packs & Key Pack
+                listOf(
+                    Triple("Gem Shard Pouch", 300, 10),
+                    Triple("Stellar Gem Vault", 1000, 40)
+                ).forEach { (title, coinCost, gemsGain) ->
+                    val canAfford = progress.coins >= coinCost
+                    GlassCard(modifier = Modifier.fillMaxWidth(), borderColor = GoldBright.copy(alpha = 0.45f)) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(46.dp)
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(ElectricCyan.copy(alpha = 0.18f))
+                                        .border(1.2.dp, ElectricCyan.copy(alpha = 0.65f), RoundedCornerShape(14.dp)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(Icons.Default.Diamond, contentDescription = null, tint = ElectricCyan, modifier = Modifier.size(26.dp))
+                                }
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    Text(
+                                        text = title,
+                                        style = MaterialTheme.typography.titleMedium.copy(color = Color.White, fontSize = 15.sp),
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = "+$gemsGain Gems Exchange",
+                                        style = MaterialTheme.typography.labelSmall.copy(color = ElectricCyan, fontSize = 11.sp)
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            ArcadePillButton(
+                                text = "${coinCost}c",
+                                icon = Icons.Default.MonetizationOn,
+                                onClick = { onBuyGemsWithCoins(coinCost, gemsGain) },
+                                height = 44.dp,
+                                compact = true,
+                                gradientColors = if (canAfford) listOf(GoldBright, GoldAmber) else listOf(Color(0xFF47376B), Color(0xFF2B1E4A)),
+                                glowColor = if (canAfford) GoldBright else Color.Transparent,
+                                testTag = "shop_buy_gems_$gemsGain"
+                            )
+                        }
+                    }
+                }
+
+                val keyPackCost = 150
+                val keyPackCount = 2
+                val canAffordKeys = progress.coins >= keyPackCost
+                GlassCard(modifier = Modifier.fillMaxWidth(), borderColor = GoldAmber.copy(alpha = 0.5f)) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                            Box(
+                                modifier = Modifier
+                                    .size(46.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(GoldAmber.copy(alpha = 0.2f))
+                                    .border(1.2.dp, GoldAmber.copy(alpha = 0.7f), RoundedCornerShape(14.dp)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(Icons.Default.VpnKey, contentDescription = null, tint = GoldBright, modifier = Modifier.size(26.dp))
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text(
+                                    text = "Master Key Pack",
+                                    style = MaterialTheme.typography.titleMedium.copy(color = Color.White, fontSize = 15.sp),
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = "+$keyPackCount Unlock Keys",
+                                    style = MaterialTheme.typography.labelSmall.copy(color = GoldBright, fontSize = 11.sp)
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        ArcadePillButton(
+                            text = "${keyPackCost}c",
+                            icon = Icons.Default.MonetizationOn,
+                            onClick = { onBuyKeysWithCoins(keyPackCost, keyPackCount) },
+                            height = 44.dp,
+                            compact = true,
+                            gradientColors = if (canAffordKeys) listOf(EmeraldNeon, EmeraldDark) else listOf(Color(0xFF47376B), Color(0xFF2B1E4A)),
+                            glowColor = if (canAffordKeys) EmeraldNeon else Color.Transparent,
+                            testTag = "shop_buy_keys_$keyPackCount"
+                        )
+                    }
+                }
+
                 GlassCard(modifier = Modifier.fillMaxWidth(), borderColor = NeonMagenta.copy(alpha = 0.55f)) {
                     Column(
                         modifier = Modifier
@@ -435,6 +561,13 @@ fun ShopScreen(
                     }
                 }
             }
+
+            NativeAdCard(
+                config = adConfig,
+                sdksInitialized = sdksInitialized,
+                modifier = Modifier.fillMaxWidth()
+            )
+
             Spacer(modifier = Modifier.height(12.dp))
         }
     }

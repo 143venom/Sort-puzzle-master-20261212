@@ -380,7 +380,7 @@ fun VictoryOverlay(
                 if (!summary.doubleBonusClaimed) {
                     Spacer(modifier = Modifier.height(12.dp))
                     ArcadePillButton(
-                        text = "Claim 2x Bonus",
+                        text = "2x Bonus • Watch Ad",
                         onClick = onClaimDouble,
                         icon = Icons.Default.VideoLibrary,
                         height = 46.dp,
@@ -530,7 +530,9 @@ fun PauseOverlayDialog(
 fun DefeatOverlay(
     levelNumber: Int,
     coins: Int,
+    isLoadingRewardedAd: Boolean = false,
     onContinueWithCoins: () -> Unit,
+    onContinueWithAd: () -> Unit,
     onRetry: () -> Unit,
     onHome: () -> Unit
 ) {
@@ -561,9 +563,19 @@ fun DefeatOverlay(
                     style = MaterialTheme.typography.headlineMedium.copy(color = HotPink)
                 )
                 Text(
-                    text = "Level $levelNumber reached its move limit. Add +8 moves or try again fresh!",
+                    text = "Level $levelNumber reached its move limit. Watch a quick ad or spend Coins for +8 moves!",
                     style = MaterialTheme.typography.bodyLarge.copy(color = TextSecondary),
                     textAlign = TextAlign.Center
+                )
+                ArcadePillButton(
+                    text = if (isLoadingRewardedAd) "Loading Ad..." else "Watch Ad (+8 Moves Free)",
+                    onClick = onContinueWithAd,
+                    enabled = !isLoadingRewardedAd,
+                    icon = Icons.Default.VideoLibrary,
+                    gradientColors = listOf(EmeraldNeon, EmeraldDark),
+                    glowColor = EmeraldNeon,
+                    modifier = Modifier.fillMaxWidth(),
+                    testTag = "defeat_watch_ad_button"
                 )
                 ArcadePillButton(
                     text = "+8 Moves (80 Coins)",

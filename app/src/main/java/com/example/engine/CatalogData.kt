@@ -12,7 +12,34 @@ data class DailyRewardDay(
     val keys: Int = 0
 )
 
+data class BossChallengeDef(
+    val index: Int,
+    val title: String,
+    val mappedCampaignLevel: Int,
+    val requiredCompletedLevels: Int
+)
+
 object CatalogData {
+
+    val bossChallenges = listOf(
+        BossChallengeDef(1, "Boss #1 • Lv.25", mappedCampaignLevel = 25, requiredCompletedLevels = 24),
+        BossChallengeDef(2, "Boss #2 • Lv.50", mappedCampaignLevel = 50, requiredCompletedLevels = 49),
+        BossChallengeDef(3, "Boss #3 • Lv.100", mappedCampaignLevel = 100, requiredCompletedLevels = 99),
+        BossChallengeDef(4, "Boss #4 • Lv.150", mappedCampaignLevel = 150, requiredCompletedLevels = 149)
+    )
+
+    fun isBossUnlocked(bossIndex: Int, progress: PlayerProgress): Boolean {
+        val def = bossChallenges.firstOrNull { it.index == bossIndex } ?: return false
+        return progress.completedLevelsCount >= def.requiredCompletedLevels &&
+            progress.currentLevel >= def.mappedCampaignLevel
+    }
+
+    fun bossUnlockRequirementMessage(bossIndex: Int, progress: PlayerProgress): String {
+        val def = bossChallenges.firstOrNull { it.index == bossIndex }
+            ?: return "Complete required campaign levels to unlock this Boss!"
+        val remaining = (def.requiredCompletedLevels - progress.completedLevelsCount).coerceAtLeast(1)
+        return "Complete $remaining more level${if (remaining == 1) "" else "s"} (reach Lv.${def.mappedCampaignLevel}) to unlock Boss #${def.index}!"
+    }
 
     val dailyRewardsCalendar = listOf(
         DailyRewardDay(1, "Cosmic Starter", coins = 100, gems = 3),
