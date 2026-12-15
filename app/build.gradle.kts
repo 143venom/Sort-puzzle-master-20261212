@@ -124,6 +124,7 @@ dependencies {
   implementation(libs.facebook.audience.network)
   implementation(libs.unity.ads)
   implementation(libs.google.ump)
+  implementation(libs.play.billing.ktx)
   implementation(libs.kotlinx.coroutines.android)
   implementation(libs.kotlinx.coroutines.core)
   // implementation(libs.logging.interceptor)

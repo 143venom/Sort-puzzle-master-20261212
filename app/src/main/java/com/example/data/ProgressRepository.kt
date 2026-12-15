@@ -105,6 +105,14 @@ class ProgressRepository(private val context: Context) {
         root.put("completedWeeklyEvents", JSONArray(p.completedWeeklyEvents.toList()))
         root.put("unlockedAchievements", JSONArray(p.unlockedAchievements.toList()))
         root.put("claimedAchievements", JSONArray(p.claimedAchievements.toList()))
+        root.put("adsRemoved", p.adsRemoved)
+        root.put("processedPurchaseTokens", JSONArray(p.processedPurchaseTokens.toList()))
+        root.put("questDate", p.questDate)
+        root.put("questWinsToday", p.questWinsToday)
+        root.put("questTubesToday", p.questTubesToday)
+        root.put("questNoUndoWinsToday", p.questNoUndoWinsToday)
+        root.put("claimedDailyQuests", JSONArray(p.claimedDailyQuests.toList()))
+        root.put("bestComboStreak", p.bestComboStreak)
 
         root.put("stats", JSONObject().apply {
             put("gamesPlayed", p.stats.gamesPlayed)
@@ -236,6 +244,14 @@ class ProgressRepository(private val context: Context) {
                 completedWeeklyEvents = stringSet("completedWeeklyEvents", emptySet()),
                 unlockedAchievements = stringSet("unlockedAchievements", emptySet()),
                 claimedAchievements = stringSet("claimedAchievements", emptySet()),
+                adsRemoved = root.optBoolean("adsRemoved", false),
+                processedPurchaseTokens = stringSet("processedPurchaseTokens", emptySet()),
+                questDate = root.optString("questDate", ""),
+                questWinsToday = root.optInt("questWinsToday", 0).coerceAtLeast(0),
+                questTubesToday = root.optInt("questTubesToday", 0).coerceAtLeast(0),
+                questNoUndoWinsToday = root.optInt("questNoUndoWinsToday", 0).coerceAtLeast(0),
+                claimedDailyQuests = stringSet("claimedDailyQuests", emptySet()),
+                bestComboStreak = root.optInt("bestComboStreak", 0).coerceAtLeast(0),
                 stats = stats,
                 settings = settings
             )

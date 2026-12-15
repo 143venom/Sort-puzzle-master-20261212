@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Whatshot
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -67,6 +68,7 @@ fun DailyAndEventsScreen(
     sdksInitialized: Boolean,
     onBack: () -> Unit,
     onClaimDailyReward: () -> Unit,
+    onClaimDailyQuest: (String) -> Unit,
     onPlayDailyChallenge: () -> Unit,
     onPlayWeeklyEvent: () -> Unit,
     onPlayBossChallenge: (Int) -> Unit
@@ -202,6 +204,82 @@ fun DailyAndEventsScreen(
                 }
             }
 
+            // Daily Quests & Combo Missions
+            GlassCard(modifier = Modifier.fillMaxWidth(), borderColor = EmeraldNeon.copy(alpha = 0.55f)) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Daily Quests", style = MaterialTheme.typography.titleLarge.copy(color = Color.White))
+                        if (progress.bestComboStreak >= 2) {
+                            Text(
+                                text = "Best Combo: ×${progress.bestComboStreak}",
+                                style = MaterialTheme.typography.labelSmall.copy(color = GoldBright)
+                            )
+                        }
+                    }
+
+                    CatalogData.dailyQuests.forEach { quest ->
+                        val cur = CatalogData.dailyQuestProgress(quest, progress, todayDateKey)
+                        val claimed = progress.questDate == todayDateKey && quest.id in progress.claimedDailyQuests
+                        val readyToClaim = cur >= quest.target && !claimed
+                        val frac = (cur.toFloat() / quest.target.toFloat()).coerceIn(0f, 1f)
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(Color(0x88160836))
+                                .border(
+                                    1.dp,
+                                    if (readyToClaim) EmeraldNeon.copy(alpha = 0.7f) else Color.White.copy(alpha = 0.14f),
+                                    RoundedCornerShape(14.dp)
+                                )
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "${quest.title} ($cur/${quest.target})",
+                                    style = MaterialTheme.typography.titleSmall.copy(color = Color.White)
+                                )
+                                Text(
+                                    text = "${quest.description}  •  +${quest.coinReward}c +${quest.gemReward}g +${quest.xpReward} XP",
+                                    style = MaterialTheme.typography.bodySmall.copy(color = TextSecondary, fontSize = 11.5.sp)
+                                )
+                                Spacer(modifier = Modifier.height(6.dp))
+                                LinearProgressIndicator(
+                                    progress = { frac },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(6.dp)
+                                        .clip(RoundedCornerShape(999.dp)),
+                                    color = if (claimed || readyToClaim) EmeraldNeon else ElectricCyan,
+                                    trackColor = Color.White.copy(alpha = 0.16f)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(10.dp))
+                            ArcadePillButton(
+                                text = when {
+                                    claimed -> "Done"
+                                    readyToClaim -> "Claim"
+                                    else -> "$cur/${quest.target}"
+                                },
+                                onClick = { if (readyToClaim) onClaimDailyQuest(quest.id) },
+                                enabled = readyToClaim,
+                                height = 40.dp,
+                                compact = true,
+                                gradientColors = if (readyToClaim) listOf(EmeraldNeon, EmeraldDark) else listOf(Color(0xFF47376B), Color(0xFF2B1E4A)),
+                                glowColor = if (readyToClaim) EmeraldNeon else Color.Transparent,
+                                testTag = "claim_quest_${quest.id}"
+                            )
+                        }
+                    }
+                }
+            }
+
             // Daily Puzzle Challenge
             GlassCard(modifier = Modifier.fillMaxWidth(), borderColor = NeonBlue.copy(alpha = 0.7f)) {
                 Column(modifier = Modifier.padding(16.dp)) {
@@ -318,6 +396,7 @@ fun DailyAndEventsScreen(
             NativeAdCard(
                 config = adConfig,
                 sdksInitialized = sdksInitialized,
+                adsRemoved = progress.adsRemoved,
                 modifier = Modifier.fillMaxWidth()
             )
 

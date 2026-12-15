@@ -1,5 +1,6 @@
 package com.example
 
+import com.example.billing.PlayBillingCatalog
 import com.example.engine.CatalogData
 import com.example.engine.EconomyEngine
 import com.example.model.AvatarOption
@@ -255,5 +256,80 @@ class EconomyEngineTest {
         assertEquals(0, keyOk.updated.keys)
         val keyFail = EconomyEngine.consumeKeyForLockedTube(keyOk.updated)
         assertFalse(keyFail.succeeded)
+    }
+
+    @Test
+    fun iapGranting_setsAdFreeRestoresSafelyAndDeduplicatesTokens() {
+        val base = PlayerProgress(coins = 100, gems = 10, keys = 1)
+
+        val removeAds = EconomyEngine.grantIapProduct(
+            base,
+            PlayBillingCatalog.SKU_REMOVE_ADS,
+            purchaseToken = "tok_remove_1",
+            isRestore = false
+        )
+        assertTrue(removeAds.succeeded)
+        assertTrue(removeAds.updated.adsRemoved)
+        assertEquals(350, removeAds.updated.coins)
+        assertEquals(25, removeAds.updated.gems)
+
+        // Duplicate restore with same token must not re-grant coins/gems
+        val dupRestore = EconomyEngine.grantIapProduct(
+            removeAds.updated,
+            PlayBillingCatalog.SKU_REMOVE_ADS,
+            purchaseToken = "tok_remove_1",
+            isRestore = true
+        )
+        assertFalse(dupRestore.succeeded)
+        assertEquals(350, dupRestore.updated.coins)
+
+        // Consumable starter bundle with quantity = 2
+        val starter = EconomyEngine.grantIapProduct(
+            removeAds.updated,
+            PlayBillingCatalog.SKU_STARTER_BUNDLE,
+            purchaseToken = "tok_starter_1",
+            quantity = 2
+        )
+        assertTrue(starter.succeeded)
+        assertEquals(2350, starter.updated.coins)
+        assertEquals(115, starter.updated.gems)
+        assertEquals(7, starter.updated.keys)
+
+        // Same consumable token ignored
+        val dupStarter = EconomyEngine.grantIapProduct(
+            starter.updated,
+            PlayBillingCatalog.SKU_STARTER_BUNDLE,
+            purchaseToken = "tok_starter_1",
+            quantity = 2
+        )
+        assertFalse(dupStarter.succeeded)
+        assertEquals(2350, dupStarter.updated.coins)
+    }
+
+    @Test
+    fun dailyQuests_trackProgressPreventDoubleClaimAndResetNextDay() {
+        val day1 = "2026-12-14"
+        var p = PlayerProgress(coins = 0, gems = 0, xp = 0)
+        p = EconomyEngine.recordDailyQuestProgress(p, day1, winsDelta = 2, tubesDelta = 5, noUndoWinsDelta = 2)
+
+        // wins quest target is 3 -> blocked at 2
+        assertFalse(EconomyEngine.claimDailyQuestReward(p, "daily_wins_3", day1).succeeded)
+
+        // noUndo quest target is 2 -> ready
+        val claimedNoUndo = EconomyEngine.claimDailyQuestReward(p, "daily_noundo_2", day1)
+        assertTrue(claimedNoUndo.succeeded)
+        assertEquals(200, claimedNoUndo.updated.coins)
+        assertEquals(10, claimedNoUndo.updated.gems)
+        assertEquals(80, claimedNoUndo.updated.xp)
+
+        // Double claim blocked
+        assertFalse(EconomyEngine.claimDailyQuestReward(claimedNoUndo.updated, "daily_noundo_2", day1).succeeded)
+
+        // Next day resets counters & claimed set
+        val day2 = "2026-12-15"
+        val resetDay2 = EconomyEngine.recordDailyQuestProgress(claimedNoUndo.updated, day2, winsDelta = 1)
+        assertEquals(1, resetDay2.questWinsToday)
+        assertEquals(0, resetDay2.questTubesToday)
+        assertTrue(resetDay2.claimedDailyQuests.isEmpty())
     }
 }

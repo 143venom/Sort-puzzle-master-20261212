@@ -86,9 +86,10 @@ private data class BannerAttempt(
 fun AdBannerBar(
     config: AdRemoteConfig,
     sdksInitialized: Boolean,
+    adsRemoved: Boolean = false,
     modifier: Modifier = Modifier
 ) {
-    if (!config.adsEnabled || !config.bannerEnabled || !sdksInitialized) return
+    if (adsRemoved || !config.adsEnabled || !config.bannerEnabled || !sdksInitialized) return
     val context = LocalContext.current
     val activity = remember(context) { context.findActivity() } ?: return
 
@@ -332,9 +333,10 @@ fun InlineAdaptiveBannerCard(
 fun NativeAdCard(
     config: AdRemoteConfig,
     sdksInitialized: Boolean,
+    adsRemoved: Boolean = false,
     modifier: Modifier = Modifier
 ) {
-    if (!config.adsEnabled || !sdksInitialized) return
+    if (adsRemoved || !config.adsEnabled || !sdksInitialized) return
     val useInlineFallback = (!config.nativeEnabled || config.admob.nativeId.isBlank()) &&
         config.bannerEnabled && config.admob.adaptiveBannerId.isNotBlank()
     if (!config.nativeEnabled && !useInlineFallback) return

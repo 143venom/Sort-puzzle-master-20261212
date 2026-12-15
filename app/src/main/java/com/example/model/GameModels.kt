@@ -178,13 +178,15 @@ data class LevelSpec(
 data class GameMove(
     val fromIndex: Int,
     val toIndex: Int,
-    val movedBall: BallItem,
+    val movedBalls: List<BallItem>,
     val revealedBallId: Long? = null,
     val unlockedTubeIndex: Int? = null,
     val thawedBallIds: List<Long> = emptyList(),
     val addedBonusTube: Boolean = false,
     val previousColorMixColor: BallColor? = null
-)
+) {
+    val movedCount: Int get() = movedBalls.size
+}
 
 enum class BoosterType(val title: String, val coinPrice: Int, val gemPrice: Int, val description: String) {
     UNDO("Undo", 40, 2, "Reverse your last ball move."),

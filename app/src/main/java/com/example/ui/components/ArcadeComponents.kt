@@ -6,6 +6,7 @@ import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
@@ -358,13 +359,29 @@ fun CurrencyHeaderRow(
     compact: Boolean = false,
     modifier: Modifier = Modifier
 ) {
+    val animCoins by animateIntAsState(
+        targetValue = coins,
+        animationSpec = tween(durationMillis = 480, easing = FastOutSlowInEasing),
+        label = "anim_coins"
+    )
+    val animGems by animateIntAsState(
+        targetValue = gems,
+        animationSpec = tween(durationMillis = 480, easing = FastOutSlowInEasing),
+        label = "anim_gems"
+    )
+    val animKeys by animateIntAsState(
+        targetValue = keys,
+        animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing),
+        label = "anim_keys"
+    )
+
     Row(
         modifier = modifier,
         horizontalArrangement = Arrangement.spacedBy(if (compact) 5.dp else 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         CurrencyPill(
-            amount = formatCompact(coins),
+            amount = formatCompact(animCoins),
             icon = Icons.Default.MonetizationOn,
             iconTint = GoldBright,
             contentDescription = "Coins",
@@ -373,7 +390,7 @@ fun CurrencyHeaderRow(
             compact = compact
         )
         CurrencyPill(
-            amount = formatCompact(gems),
+            amount = formatCompact(animGems),
             icon = Icons.Default.Diamond,
             iconTint = ElectricCyan,
             contentDescription = "Gems",
@@ -382,7 +399,7 @@ fun CurrencyHeaderRow(
             compact = compact
         )
         CurrencyPill(
-            amount = keys.toString(),
+            amount = animKeys.toString(),
             icon = Icons.Default.VpnKey,
             iconTint = GoldAmber,
             contentDescription = "Keys",

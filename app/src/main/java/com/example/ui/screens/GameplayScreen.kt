@@ -111,6 +111,7 @@ import com.example.ui.viewmodel.GameplayUiState
 import com.example.ui.viewmodel.SessionStatus
 import kotlinx.coroutines.delay
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.sin
 
 @Composable
@@ -194,13 +195,14 @@ fun GameplayScreen(
     }
 
     val flightProgress = remember { Animatable(0f) }
-    LaunchedEffect(state.flyingBall?.id) {
-        if (state.flyingBall != null) {
+    LaunchedEffect(state.flyingBatch?.id) {
+        val batch = state.flyingBatch
+        if (batch != null) {
             flightProgress.snapTo(0f)
             flightProgress.animateTo(
                 targetValue = 1f,
                 animationSpec = tween(
-                    durationMillis = if (progress.settings.reducedMotion) 30 else 200,
+                    durationMillis = batch.durationMs.coerceAtLeast(30),
                     easing = FastOutSlowInEasing
                 )
             )
@@ -357,6 +359,26 @@ fun GameplayScreen(
                     onOpenShop = onOpenShop,
                     compact = true
                 )
+            }
+
+            if (state.chainStreak >= 2) {
+                Box(
+                    modifier = Modifier
+                        .padding(top = 4.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(Brush.horizontalGradient(listOf(Color(0xFF451296), NeonMagenta)))
+                        .border(1.dp, GoldBright.copy(alpha = 0.78f), RoundedCornerShape(999.dp))
+                        .padding(horizontal = 12.dp, vertical = 2.dp)
+                ) {
+                    Text(
+                        text = "COMBO ×${state.chainStreak}",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            color = GoldBright,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                    )
+                }
             }
 
             AnimatedVisibility(
@@ -535,7 +557,7 @@ fun GameplayScreen(
 
         // Curved Hint Guide Arc connecting source -> destination tube
         val hint = state.hintPair
-        if (hint != null && state.flyingBall == null) {
+        if (hint != null && state.flyingBatch == null) {
             val fromCenter = tubeCenters[hint.first]
             val toCenter = tubeCenters[hint.second]
             if (fromCenter != null && toCenter != null) {
@@ -562,8 +584,8 @@ fun GameplayScreen(
             }
         }
 
-        // Flying ball curved parabolic arc + luminous comet trail
-        val flying = state.flyingBall
+        // Cascading multi-ball curved parabolic pour + luminous comet trails & velocity squash/stretch
+        val flying = state.flyingBatch
         if (flying != null) {
             val fromCenter = tubeCenters[flying.fromIndex]
             val toCenter = tubeCenters[flying.toIndex]
@@ -573,7 +595,7 @@ fun GameplayScreen(
                     val start = Offset(fromCenter.x - boardOriginInRoot.x, fromCenter.y - boardOriginInRoot.y - rimOffsetPx - 12.dp.toPx())
                     val end = Offset(toCenter.x - boardOriginInRoot.x, toCenter.y - boardOriginInRoot.y - rimOffsetPx)
                     val t = flightProgress.value
-                    val arcHeight = 84.dp.toPx()
+                    val arcHeight = 82.dp.toPx() + abs(end.x - start.x) * 0.08f
 
                     fun arcPoint(u: Float): Offset {
                         val px = start.x + (end.x - start.x) * u
@@ -582,34 +604,53 @@ fun GameplayScreen(
                     }
 
                     val ballPx = computedBallRadiusDp.toPx()
-                    // Comet trail orbs behind moving ball
-                    if (!progress.settings.reducedMotion) {
-                        for (step in 4 downTo 1) {
-                            val trailT = (t - step * 0.065f).coerceAtLeast(0f)
-                            val tp = arcPoint(trailT)
-                            val alpha = (0.45f - step * 0.09f).coerceAtLeast(0.05f)
-                            val rad = (ballPx * (1f - step * 0.16f)).coerceAtLeast(4f)
-                            drawCircle(
-                                brush = Brush.radialGradient(
-                                    colors = listOf(flying.ball.color.highlight.copy(alpha = alpha), Color.Transparent),
-                                    center = tp,
-                                    radius = rad * 1.4f
-                                ),
-                                radius = rad * 1.4f,
-                                center = tp
-                            )
-                        }
-                    }
+                    val orderedTopFirst = flying.balls.asReversed()
+                    val count = orderedTopFirst.size
+                    val staggerSpan = if (count > 1) 0.36f else 0f
+                    val staggerStep = if (count > 1) staggerSpan / (count - 1) else 0f
+                    val flightSpan = (1f - staggerSpan).coerceAtLeast(0.45f)
 
-                    val curPos = arcPoint(t)
-                    drawGlossy3DBall(
-                        center = curPos,
-                        radius = ballPx,
-                        ball = flying.ball,
-                        skin = ballSkin,
-                        colorBlindMode = progress.settings.colorBlindMode,
-                        textMeasurer = textMeasurer
-                    )
+                    orderedTopFirst.forEachIndexed { idx, ball ->
+                        val localStart = idx * staggerStep
+                        val rawU = ((t - localStart) / flightSpan).coerceIn(0f, 1f)
+                        val easedU = rawU * rawU * (3f - 2f * rawU)
+
+                        if (rawU in 0.01f..0.99f && !progress.settings.reducedMotion) {
+                            for (step in 3 downTo 1) {
+                                val trailU = (easedU - step * 0.07f).coerceAtLeast(0f)
+                                val tp = arcPoint(trailU)
+                                val alpha = (0.42f - step * 0.10f).coerceAtLeast(0.05f)
+                                val rad = (ballPx * (1f - step * 0.18f)).coerceAtLeast(4f)
+                                drawCircle(
+                                    brush = Brush.radialGradient(
+                                        colors = listOf(ball.color.highlight.copy(alpha = alpha), Color.Transparent),
+                                        center = tp,
+                                        radius = rad * 1.35f
+                                    ),
+                                    radius = rad * 1.35f,
+                                    center = tp
+                                )
+                            }
+                        }
+
+                        val waitOffset = if (rawU <= 0f) Offset(0f, idx * ballPx * 0.45f) else Offset.Zero
+                        val dropOffset = if (rawU >= 1f) Offset(0f, (count - 1 - idx) * ballPx * 0.25f) else Offset.Zero
+                        val curPos = arcPoint(easedU) + waitOffset + dropOffset
+                        val speedFactor = if (rawU in 0.02f..0.98f && !progress.settings.reducedMotion) {
+                            sin(easedU * PI).toFloat() * 0.10f
+                        } else 0f
+
+                        drawGlossy3DBall(
+                            center = curPos,
+                            radius = ballPx,
+                            ball = ball,
+                            skin = ballSkin,
+                            colorBlindMode = progress.settings.colorBlindMode,
+                            textMeasurer = textMeasurer,
+                            scaleX = 1f + speedFactor,
+                            scaleY = 1f - speedFactor * 0.85f
+                        )
+                    }
                 }
             }
         }
@@ -745,7 +786,12 @@ private fun TubeRow(
     ) {
         indices.forEach { idx ->
             val tube = state.tubes[idx]
-            val hiddenId = if (state.flyingBall?.fromIndex == idx) state.flyingBall.ball.id else null
+            val batch = state.flyingBatch
+            val hiddenIds = if (batch?.fromIndex == idx) batch.balls.map { it.id }.toSet() else emptySet()
+            val isPouringSource = batch?.fromIndex == idx
+            val pourSign = if (isPouringSource && batch != null) {
+                if (batch.toIndex > batch.fromIndex) 1f else -1f
+            } else 0f
             val bounceTick = if (state.dropBurstTubeIndex == idx) state.dropBurstTick else 0
             GlassTubeView(
                 tube = tube,
@@ -757,7 +803,9 @@ private fun TubeRow(
                 isHintTarget = state.hintPair?.second == idx,
                 invalidShakeTrigger = if (state.invalidShakeTubeIndex == idx) state.invalidShakeTick else 0,
                 dropBounceTrigger = bounceTick,
-                hiddenTopBallId = hiddenId,
+                hiddenBallIds = hiddenIds,
+                isPouringSource = isPouringSource,
+                pourDirectionSign = pourSign,
                 colorBlindMode = colorBlindMode,
                 tubeWidth = tubeWidth,
                 tubeHeight = tubeHeight,

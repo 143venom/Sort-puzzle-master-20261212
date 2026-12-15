@@ -20,8 +20,12 @@
 -keep class com.unity3d.services.** { *; }
 -dontwarn com.unity3d.services.**
 
+# Google Play Billing Library
+-keep class com.android.billingclient.api.** { *; }
+
 # Firebase Realtime Database & Kotlin Serialization
 -keepattributes Signature
 -keepattributes *Annotation*
 -keepclassmembers class com.example.model.** { *; }
 -keepclassmembers class com.example.ads.** { *; }
+-keepclassmembers class com.example.billing.** { *; }

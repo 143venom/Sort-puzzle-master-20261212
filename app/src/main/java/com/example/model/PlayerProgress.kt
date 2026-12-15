@@ -66,6 +66,14 @@ data class PlayerProgress(
     val completedWeeklyEvents: Set<String> = emptySet(),
     val unlockedAchievements: Set<String> = emptySet(),
     val claimedAchievements: Set<String> = emptySet(),
+    val adsRemoved: Boolean = false,
+    val processedPurchaseTokens: Set<String> = emptySet(),
+    val questDate: String = "",
+    val questWinsToday: Int = 0,
+    val questTubesToday: Int = 0,
+    val questNoUndoWinsToday: Int = 0,
+    val claimedDailyQuests: Set<String> = emptySet(),
+    val bestComboStreak: Int = 0,
     val stats: PlayerStats = PlayerStats(),
     val settings: GameSettings = GameSettings()
 ) {

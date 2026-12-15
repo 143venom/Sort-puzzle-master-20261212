@@ -1,5 +1,6 @@
 package com.example.ui.viewmodel
 
+import android.app.Activity
 import android.content.Context
 import android.os.Build
 import android.os.VibrationEffect
@@ -14,6 +15,8 @@ import com.example.ads.ConsentManager
 import com.example.ads.FirebaseAdConfigRepository
 import com.example.audio.SoundEffect
 import com.example.audio.SoundEngine
+import com.example.billing.IapStoreUiState
+import com.example.billing.PlayBillingManager
 import com.example.data.ProgressRepository
 import com.example.engine.CatalogData
 import com.example.engine.EconomyEngine
@@ -58,11 +61,12 @@ enum class SessionStatus {
     DEFEAT
 }
 
-data class BallFlightState(
+data class BatchBallFlightState(
     val id: Long,
-    val ball: BallItem,
+    val balls: List<BallItem>,
     val fromIndex: Int,
-    val toIndex: Int
+    val toIndex: Int,
+    val durationMs: Int
 )
 
 data class VictorySummary(
@@ -96,7 +100,7 @@ data class GameplayUiState(
     val hintPair: Pair<Int, Int>? = null,
     val invalidShakeTubeIndex: Int? = null,
     val invalidShakeTick: Int = 0,
-    val flyingBall: BallFlightState? = null,
+    val flyingBatch: BatchBallFlightState? = null,
     val lastCompletedTubeIndex: Int? = null,
     val completedTubeBurstTick: Int = 0,
     val dropBurstTubeIndex: Int? = null,
@@ -119,6 +123,27 @@ class GameViewModel(
     val progress: StateFlow<PlayerProgress> = repository.progressFlow
         .stateIn(viewModelScope, SharingStarted.Eagerly, PlayerProgress())
 
+    val playBillingManager: PlayBillingManager = PlayBillingManager(
+        context = context,
+        onGrantEntitlement = { productId, token, qty, isRestore ->
+            var outcome: EconomyOutcome? = null
+            repository.editProgress { cur ->
+                val res = EconomyEngine.grantIapProduct(cur, productId, token, qty, isRestore)
+                outcome = res
+                res.updated
+            }
+            outcome?.let { res ->
+                if (res.succeeded) {
+                    res.sounds.forEach { soundEngine.play(it) }
+                    res.banner?.let { showBanner(it) }
+                }
+            }
+        },
+        onStatusNotice = { msg -> showBanner(msg) }
+    )
+
+    val iapStoreState: StateFlow<IapStoreUiState> = playBillingManager.storeState
+
     private val _gameplay = MutableStateFlow(GameplayUiState())
     val gameplay: StateFlow<GameplayUiState> = _gameplay.asStateFlow()
 
@@ -135,6 +160,7 @@ class GameViewModel(
     init {
         soundEngine.initAsync()
         adConfigRepo.startListening()
+        playBillingManager.startConnection()
         viewModelScope.launch {
             progress.collect { p ->
                 soundEngine.updateSettings(p.settings)
@@ -230,7 +256,7 @@ class GameViewModel(
 
     fun onTubeTapped(index: Int) {
         val state = _gameplay.value
-        if (state.status != SessionStatus.PLAYING || state.flyingBall != null) return
+        if (state.status != SessionStatus.PLAYING || state.flyingBatch != null) return
         val tappedTube = state.tubes.getOrNull(index) ?: return
 
         // Handle tapping a locked tube directly with a key
@@ -296,35 +322,46 @@ class GameViewModel(
         val state = _gameplay.value
         val fromTube = state.tubes[fromIndex]
         val toTube = state.tubes[toIndex]
-        val movingBall = fromTube.topBall ?: return
+        val movingBalls = PuzzleRules.movableBalls(fromTube, toTube)
+        if (movingBalls.isEmpty()) return
 
         soundEngine.play(SoundEffect.BALL_MOVE)
         val flightId = flightCounter++
+        val durationMs = if (progress.value.settings.reducedMotion) {
+            40
+        } else {
+            195 + (movingBalls.size - 1) * 75
+        }
+
         _gameplay.update {
             it.copy(
                 selectedTubeIndex = null,
                 hintPair = null,
-                flyingBall = BallFlightState(flightId, movingBall, fromIndex, toIndex)
+                flyingBatch = BatchBallFlightState(flightId, movingBalls, fromIndex, toIndex, durationMs)
             )
         }
 
         flightJob?.cancel()
         flightJob = viewModelScope.launch {
-            val animDelay = if (progress.value.settings.reducedMotion) 40L else 210L
-            delay(animDelay)
-            finalizeMove(flightId, fromIndex, toIndex, movingBall)
+            delay(durationMs.toLong())
+            finalizeMove(flightId, fromIndex, toIndex, movingBalls)
         }
     }
 
-    private fun finalizeMove(flightId: Long, fromIndex: Int, toIndex: Int, movingBall: BallItem) {
+    private fun finalizeMove(
+        flightId: Long,
+        fromIndex: Int,
+        toIndex: Int,
+        movingBalls: List<BallItem>
+    ) {
         val state = _gameplay.value
-        if (state.flyingBall?.id != flightId) return
+        if (state.flyingBatch?.id != flightId) return
         if (state.status == SessionStatus.VICTORY || state.status == SessionStatus.DEFEAT) return
         val tubes = state.tubes.toMutableList()
         val fromTube = tubes.getOrNull(fromIndex) ?: return
         val toTube = tubes.getOrNull(toIndex) ?: return
 
-        val remainingFrom = fromTube.balls.dropLast(1).toMutableList()
+        val remainingFrom = fromTube.balls.dropLast(movingBalls.size).toMutableList()
         var revealedId: Long? = null
         if (remainingFrom.isNotEmpty() && remainingFrom.last().isMystery) {
             val topHidden = remainingFrom.last()
@@ -333,7 +370,7 @@ class GameViewModel(
         }
 
         val updatedFrom = fromTube.copy(balls = remainingFrom)
-        val updatedTo = toTube.copy(balls = toTube.balls + movingBall)
+        val updatedTo = toTube.copy(balls = toTube.balls + movingBalls)
         tubes[fromIndex] = updatedFrom
         tubes[toIndex] = updatedTo
 
@@ -383,8 +420,12 @@ class GameViewModel(
             addedBonus = true
         }
 
-        // Chain streak calculation
-        val nextChain = if (!toTube.isEmpty) state.chainStreak + 1 else state.chainStreak
+        // Chain streak calculation (multi-ball pours & matching merges build combo)
+        val nextChain = if (!toTube.isEmpty || movingBalls.size >= 2) {
+            state.chainStreak + 1
+        } else {
+            0
+        }
 
         // Play audio feedback
         soundEngine.play(SoundEffect.BALL_DROP)
@@ -400,7 +441,7 @@ class GameViewModel(
         val moveRecord = GameMove(
             fromIndex = fromIndex,
             toIndex = toIndex,
-            movedBall = movingBall,
+            movedBalls = movingBalls,
             revealedBallId = revealedId,
             unlockedTubeIndex = unlockedTubeIdx,
             thawedBallIds = thawedIds,
@@ -417,7 +458,8 @@ class GameViewModel(
             unlockedTubeIdx != null -> "Locked Tube Unlocked!"
             thawedIds.isNotEmpty() -> "Frozen Balls Thawed!"
             deadlocked -> "No moves left — try Undo, Shuffle, or +Tube!"
-            nextChain >= 4 && !solved -> "Chain x$nextChain!"
+            nextChain >= 3 && !solved -> "Combo x$nextChain!"
+            movingBalls.size >= 2 && !solved -> "Pour ×${movingBalls.size}!"
             else -> null
         }
 
@@ -428,7 +470,7 @@ class GameViewModel(
                 movesCount = nextMoveCount,
                 chainStreak = nextChain,
                 bonusTubeGranted = it.bonusTubeGranted || addedBonus,
-                flyingBall = null,
+                flyingBatch = null,
                 dropBurstTubeIndex = toIndex,
                 dropBurstTick = it.dropBurstTick + 1,
                 lastCompletedTubeIndex = if (justCompletedTube) toIndex else it.lastCompletedTubeIndex,
@@ -443,12 +485,19 @@ class GameViewModel(
             )
         }
 
+        val today = todayDateKey()
         updateProgress { p ->
-            p.copy(
-                stats = p.stats.copy(
-                    totalMoves = p.stats.totalMoves + 1,
-                    tubesCompleted = p.stats.tubesCompleted + if (justCompletedTube) 1 else 0,
-                    mysteryRevealed = p.stats.mysteryRevealed + if (revealedId != null) 1 else 0
+            val withQuests = if (justCompletedTube) {
+                EconomyEngine.recordDailyQuestProgress(p, today, tubesDelta = 1)
+            } else {
+                EconomyEngine.recordDailyQuestProgress(p, today)
+            }
+            withQuests.copy(
+                bestComboStreak = maxOf(withQuests.bestComboStreak, nextChain),
+                stats = withQuests.stats.copy(
+                    totalMoves = withQuests.stats.totalMoves + 1,
+                    tubesCompleted = withQuests.stats.tubesCompleted + if (justCompletedTube) 1 else 0,
+                    mysteryRevealed = withQuests.stats.mysteryRevealed + if (revealedId != null) 1 else 0
                 )
             )
         }
@@ -529,21 +578,29 @@ class GameViewModel(
                 val fastest = p.stats.fastestWinSeconds
                 val newFastest = if (fastest == null || state.elapsedSeconds < fastest) state.elapsedSeconds else fastest
 
-                val interim = p.copy(
+                val today = todayDateKey()
+                val questUpdated = EconomyEngine.recordDailyQuestProgress(
+                    progress = p,
+                    todayKey = today,
+                    winsDelta = 1,
+                    noUndoWinsDelta = if (!state.usedUndoInLevel) 1 else 0
+                )
+
+                val interim = questUpdated.copy(
                     currentLevel = nextCampaignLevel,
                     completedLevelStars = updatedStarsMap,
                     bestMovesPerLevel = updatedBestMoves,
                     bestTimesPerLevel = updatedBestTimes,
                     xp = newXp,
-                    coins = p.coins + baseCoins,
-                    gems = p.gems + baseGems,
+                    coins = questUpdated.coins + baseCoins,
+                    gems = questUpdated.gems + baseGems,
                     completedDailyChallenges = nextDailySet,
                     completedWeeklyEvents = nextWeeklySet,
-                    stats = p.stats.copy(
-                        gamesWon = p.stats.gamesWon + 1,
-                        perfectWins = p.stats.perfectWins + if (stars == 3) 1 else 0,
-                        noUndoWins = p.stats.noUndoWins + if (!state.usedUndoInLevel) 1 else 0,
-                        bossWins = p.stats.bossWins + if (spec.isBoss) 1 else 0,
+                    stats = questUpdated.stats.copy(
+                        gamesWon = questUpdated.stats.gamesWon + 1,
+                        perfectWins = questUpdated.stats.perfectWins + if (stars == 3) 1 else 0,
+                        noUndoWins = questUpdated.stats.noUndoWins + if (!state.usedUndoInLevel) 1 else 0,
+                        bossWins = questUpdated.stats.bossWins + if (spec.isBoss) 1 else 0,
                         fastestWinSeconds = newFastest
                     )
                 )
@@ -660,7 +717,7 @@ class GameViewModel(
 
     fun requestBooster(type: BoosterType) {
         val state = _gameplay.value
-        if (boosterActionInFlight || state.status != SessionStatus.PLAYING || state.flyingBall != null) return
+        if (boosterActionInFlight || state.status != SessionStatus.PLAYING || state.flyingBatch != null) return
 
         if (type == BoosterType.UNDO && state.freeUndosRemaining > 0) {
             if (state.moveHistory.isEmpty()) {
@@ -722,7 +779,7 @@ class GameViewModel(
         adNetworkName: String? = null
     ) {
         val state = _gameplay.value
-        if (boosterActionInFlight || state.status != SessionStatus.PLAYING || state.flyingBall != null) return
+        if (boosterActionInFlight || state.status != SessionStatus.PLAYING || state.flyingBatch != null) return
 
         // Pre-validate board eligibility before deducting any booster or coins
         var precomputedUndoTubes: List<TubeState>? = null
@@ -746,7 +803,9 @@ class GameViewModel(
                         tubes.removeAt(bonusIdx)
                     }
                 }
-                if (last.toIndex !in tubes.indices || last.fromIndex !in tubes.indices || tubes[last.toIndex].balls.isEmpty()) {
+                if (last.toIndex !in tubes.indices || last.fromIndex !in tubes.indices ||
+                    tubes[last.toIndex].balls.size < last.movedBalls.size
+                ) {
                     _gameplay.update { it.copy(toastMessage = "Cannot undo this move!") }
                     return
                 }
@@ -754,8 +813,8 @@ class GameViewModel(
                 val fromTube = tubes[last.fromIndex]
                 val restoredFromBalls = fromTube.balls.map {
                     if (it.id == last.revealedBallId) it.copy(isMystery = true) else it
-                } + last.movedBall
-                tubes[last.toIndex] = toTube.copy(balls = toTube.balls.dropLast(1))
+                } + last.movedBalls
+                tubes[last.toIndex] = toTube.copy(balls = toTube.balls.dropLast(last.movedBalls.size))
                 tubes[last.fromIndex] = fromTube.copy(balls = restoredFromBalls)
 
                 if (last.unlockedTubeIndex != null && last.unlockedTubeIndex in tubes.indices) {
@@ -847,7 +906,7 @@ class GameViewModel(
                 if (liveBeforeCharge.status != SessionStatus.PLAYING ||
                     liveBeforeCharge.levelSpec.levelNumber != snapshotLevel ||
                     liveBeforeCharge.movesCount != snapshotMoves ||
-                    liveBeforeCharge.flyingBall != null
+                    liveBeforeCharge.flyingBatch != null
                 ) {
                     return@launch
                 }
@@ -1050,10 +1109,36 @@ class GameViewModel(
     fun watchDemoRewardedAdForBonus() =
         runEconomyAction { EconomyEngine.claimSupplyDrop(it, todayDateKey()) }
 
-    // --- Daily Rewards & Achievements ---
+    // --- Google Play In-App Purchases ---
+    fun launchIapPurchase(activity: Activity?, productId: String) {
+        if (activity == null) {
+            showBanner("Open Google Play from an active screen to complete checkout.")
+            return
+        }
+        playBillingManager.launchPurchase(activity, productId)
+    }
+
+    fun restoreIapPurchases() {
+        playBillingManager.startConnection()
+        playBillingManager.refreshPurchases()
+        showBanner("Checking Google Play purchases...")
+    }
+
+    // --- Daily Rewards, Quests & Achievements ---
     fun canClaimDailyRewardToday(): Boolean {
         return progress.value.lastDailyClaimDate != todayDateKey()
     }
+
+    fun unclaimedDailyQuestsCount(): Int {
+        val p = progress.value
+        val today = todayDateKey()
+        return CatalogData.dailyQuests.count { def ->
+            CatalogData.dailyQuestProgress(def, p, today) >= def.target && def.id !in p.claimedDailyQuests
+        }
+    }
+
+    fun claimDailyQuest(questId: String) =
+        runEconomyAction { EconomyEngine.claimDailyQuestReward(it, questId, todayDateKey()) }
 
     fun claimDailyLoginReward() =
         runEconomyAction { EconomyEngine.claimDailyLoginReward(it, todayDateKey()) }
@@ -1165,6 +1250,7 @@ class GameViewModel(
         timerJob?.cancel()
         flightJob?.cancel()
         adConfigRepo.stopListening()
+        playBillingManager.endConnection()
         soundEngine.release()
         super.onCleared()
     }

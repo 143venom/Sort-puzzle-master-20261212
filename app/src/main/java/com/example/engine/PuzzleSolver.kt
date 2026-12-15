@@ -1,6 +1,7 @@
 package com.example.engine
 
 import com.example.model.BallColor
+import com.example.model.BallItem
 import com.example.model.TubeState
 import java.util.PriorityQueue
 
@@ -15,6 +16,39 @@ object PuzzleRules {
         val targetTop = to.topBall ?: return true
         if (targetTop.isMystery) return false
         return targetTop.color == ball.color
+    }
+
+    /**
+     * Returns the contiguous stack of same-color, unlocked/revealed top balls in [tube]
+     * ordered bottom-to-top (matching the tail of [TubeState.balls]).
+     */
+    fun contiguousTopRun(tube: TubeState): List<BallItem> {
+        if (tube.isLocked || tube.isCompleted || tube.balls.isEmpty()) return emptyList()
+        val top = tube.topBall ?: return emptyList()
+        if (top.isFrozen || top.isMystery) return emptyList()
+        var firstIdx = tube.balls.lastIndex
+        while (firstIdx > 0) {
+            val prev = tube.balls[firstIdx - 1]
+            if (prev.color == top.color && !prev.isFrozen && !prev.isMystery) {
+                firstIdx--
+            } else {
+                break
+            }
+        }
+        return tube.balls.subList(firstIdx, tube.balls.size)
+    }
+
+    /**
+     * Returns all contiguous same-color top balls that will pour from [from] into [to]
+     * in a single move, capped by available empty slots in [to].
+     */
+    fun movableBalls(from: TubeState, to: TubeState): List<BallItem> {
+        if (!canMove(from, to)) return emptyList()
+        val run = contiguousTopRun(from)
+        if (run.isEmpty()) return emptyList()
+        val freeSlots = (to.capacity - to.balls.size).coerceAtLeast(0)
+        if (freeSlots <= 0) return emptyList()
+        return run.takeLast(freeSlots)
     }
 
     fun isLevelSolved(tubes: List<TubeState>): Boolean {
@@ -88,7 +122,7 @@ object PuzzleSolver {
 
         for ((f, t) in nonTrivialMoves) {
             if (tubes[f].balls.any { it.isFrozen } && tubes[f].topBall?.isFrozen == true) continue
-            val next = applyRawMove(initial, f, t)
+            val next = applyRawMove(initial, caps, f, t)
             if (isRawSolved(next, caps)) return f to t
             val key = canonicalKey(next)
             if (visited.add(key)) {
@@ -129,7 +163,7 @@ object PuzzleSolver {
                         continue
                     }
 
-                    val next = applyRawMove(cur.state, i, j)
+                    val next = applyRawMove(cur.state, caps, i, j)
                     if (isRawSolved(next, caps)) {
                         return cur.firstFrom to cur.firstTo
                     }
@@ -185,7 +219,7 @@ object PuzzleSolver {
                         continue
                     }
 
-                    val next = applyRawMove(cur.state, i, j)
+                    val next = applyRawMove(cur.state, caps, i, j)
                     if (isRawSolved(next, caps)) return true
                     val key = canonicalKey(next)
                     if (visited.add(key)) {
@@ -211,15 +245,22 @@ object PuzzleSolver {
         }
     }
 
-    private fun applyRawMove(state: Array<IntArray>, from: Int, to: Int): Array<IntArray> {
+    private fun applyRawMove(state: Array<IntArray>, caps: IntArray, from: Int, to: Int): Array<IntArray> {
         val copy = Array(state.size) { idx -> state[idx] }
         val src = state[from]
         val dst = state[to]
         val ball = src.last()
-        copy[from] = src.copyOf(src.size - 1)
-        val newDst = IntArray(dst.size + 1)
+        var runCount = 1
+        while (runCount < src.size && src[src.size - 1 - runCount] == ball) {
+            runCount++
+        }
+        val moveCount = minOf(runCount, (caps[to] - dst.size).coerceAtLeast(1))
+        copy[from] = src.copyOf(src.size - moveCount)
+        val newDst = IntArray(dst.size + moveCount)
         System.arraycopy(dst, 0, newDst, 0, dst.size)
-        newDst[dst.size] = ball
+        for (k in 0 until moveCount) {
+            newDst[dst.size + k] = ball
+        }
         copy[to] = newDst
         return copy
     }

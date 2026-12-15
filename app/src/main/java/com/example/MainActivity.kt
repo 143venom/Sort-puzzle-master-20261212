@@ -107,6 +107,7 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         if (::gameViewModel.isInitialized) {
             gameViewModel.soundEngine.onForegroundChanged(true)
+            gameViewModel.playBillingManager.refreshPurchases()
         }
     }
 
@@ -128,6 +129,7 @@ fun ColorSortMasterApp(vm: GameViewModel) {
     val isLoadingRewardedAd by vm.adMediationManager.isLoadingRewarded.collectAsStateWithLifecycle()
     val adSyncStatus by vm.adMediationManager.syncStatusFlow.collectAsStateWithLifecycle()
     val isPrivacyOptionsRequired by vm.consentManager.isPrivacyOptionsRequired.collectAsStateWithLifecycle()
+    val iapState by vm.iapStoreState.collectAsStateWithLifecycle()
 
     val context = LocalContext.current
     val activity = remember(context) { context.findActivity() }
@@ -162,8 +164,8 @@ fun ColorSortMasterApp(vm: GameViewModel) {
         Routes.LEADERBOARD,
         Routes.PROFILE
     )
-    // Never show banner ads inside active Gameplay, Splash, Tutorial, Settings, or Flex Card
-    val showAdBanner = currentRoute in setOf(
+    // Never show banner ads inside active Gameplay, Splash, Tutorial, Settings, Flex Card, or when Ad-Free Pass is owned
+    val showAdBanner = !progress.adsRemoved && currentRoute in setOf(
         Routes.HOME,
         Routes.LEVEL_MAP,
         Routes.COLOR_LAB,
@@ -206,6 +208,7 @@ fun ColorSortMasterApp(vm: GameViewModel) {
                                 HomeScreen(
                                     progress = progress,
                                     dailyRewardReady = vm.canClaimDailyRewardToday(),
+                                    unclaimedQuestCount = vm.unclaimedDailyQuestsCount(),
                                     onPlayClick = {
                                         vm.startCurrentCampaignLevel()
                                         navController.navigate(Routes.GAMEPLAY)
@@ -234,7 +237,8 @@ fun ColorSortMasterApp(vm: GameViewModel) {
                                             vm.adMediationManager.showInterstitialIfReady(
                                                 activity = activity,
                                                 completedLevel = gameplay.levelSpec.levelNumber,
-                                                isBossOrChallenge = gameplay.levelSpec.isBoss
+                                                isBossOrChallenge = gameplay.levelSpec.isBoss,
+                                                adsRemoved = progress.adsRemoved
                                             ) {
                                                 vm.restartLevel()
                                             }
@@ -290,7 +294,8 @@ fun ColorSortMasterApp(vm: GameViewModel) {
                                             vm.adMediationManager.showInterstitialIfReady(
                                                 activity = activity,
                                                 completedLevel = completedLvl,
-                                                isBossOrChallenge = isBossOrSpecial
+                                                isBossOrChallenge = isBossOrSpecial,
+                                                adsRemoved = progress.adsRemoved
                                             ) {
                                                 proceed()
                                             }
@@ -367,6 +372,7 @@ fun ColorSortMasterApp(vm: GameViewModel) {
                                     sdksInitialized = sdksInitialized,
                                     onBack = safeBack,
                                     onClaimDailyReward = vm::claimDailyLoginReward,
+                                    onClaimDailyQuest = vm::claimDailyQuest,
                                     onPlayDailyChallenge = {
                                         vm.startDailyChallenge()
                                         navController.navigate(Routes.GAMEPLAY)
@@ -389,7 +395,10 @@ fun ColorSortMasterApp(vm: GameViewModel) {
                                     adConfig = adConfig,
                                     sdksInitialized = sdksInitialized,
                                     isLoadingRewardedAd = isLoadingRewardedAd,
+                                    iapState = iapState,
                                     onBack = safeBack,
+                                    onLaunchIap = { productId -> vm.launchIapPurchase(activity, productId) },
+                                    onRestoreIap = vm::restoreIapPurchases,
                                     onBuyBoosterPack = vm::buyBoosterPack,
                                     onBuyAllBundle = vm::buyAllBoostersBundle,
                                     onBuyCrate = vm::buyStarterCrateWithGems,
@@ -489,6 +498,7 @@ fun ColorSortMasterApp(vm: GameViewModel) {
                         AdBannerBar(
                             config = adConfig,
                             sdksInitialized = sdksInitialized,
+                            adsRemoved = progress.adsRemoved,
                             modifier = if (!showBottomBar) Modifier.navigationBarsPadding() else Modifier
                         )
                     }

@@ -187,14 +187,15 @@ class PuzzleEngineTest {
                 val (fromIdx, toIdx) = hint!!
                 assertTrue("Hint move must satisfy PuzzleRules.canMove", PuzzleRules.canMove(tubes[fromIdx], tubes[toIdx]))
 
-                val movingBall = tubes[fromIdx].topBall!!
-                val remainingFrom = tubes[fromIdx].balls.dropLast(1).toMutableList()
+                val movingBalls = PuzzleRules.movableBalls(tubes[fromIdx], tubes[toIdx])
+                assertTrue("movableBalls must not be empty", movingBalls.isNotEmpty())
+                val remainingFrom = tubes[fromIdx].balls.dropLast(movingBalls.size).toMutableList()
                 if (remainingFrom.isNotEmpty() && remainingFrom.last().isMystery) {
                     remainingFrom[remainingFrom.lastIndex] = remainingFrom.last().copy(isMystery = false)
                 }
                 val prevToCompleted = tubes[toIdx].isCompleted
                 tubes[fromIdx] = tubes[fromIdx].copy(balls = remainingFrom)
-                tubes[toIdx] = tubes[toIdx].copy(balls = tubes[toIdx].balls + movingBall)
+                tubes[toIdx] = tubes[toIdx].copy(balls = tubes[toIdx].balls + movingBalls)
                 moves++
 
                 val justCompleted = tubes[toIdx].isCompleted && !prevToCompleted
@@ -257,6 +258,47 @@ class PuzzleEngineTest {
             TubeState(1, 4, emptyList())
         )
         assertNull(LevelGenerator.reshuffleUnsortedBalls(fullySolved))
+    }
+
+    @Test
+    fun multiBallPour_movesContiguousMatchingTopBallsAndRespectsCapacityAndLocks() {
+        val twoSapphiresOnRuby = TubeState(
+            0, 4,
+            listOf(
+                BallItem(1, BallColor.RUBY),
+                BallItem(2, BallColor.SAPPHIRE),
+                BallItem(3, BallColor.SAPPHIRE)
+            )
+        )
+        val threeSapphiresOneMystery = TubeState(
+            1, 4,
+            listOf(
+                BallItem(4, BallColor.SAPPHIRE, isMystery = true),
+                BallItem(5, BallColor.SAPPHIRE),
+                BallItem(6, BallColor.SAPPHIRE)
+            )
+        )
+        val emptyTarget = TubeState(2, 4, emptyList())
+        val oneSlotLeftTarget = TubeState(
+            3, 4,
+            listOf(
+                BallItem(7, BallColor.GOLD),
+                BallItem(8, BallColor.SAPPHIRE),
+                BallItem(9, BallColor.SAPPHIRE)
+            )
+        )
+
+        // Two contiguous sapphires pour together into empty tube in bottom-to-top order
+        val movedToEmpty = PuzzleRules.movableBalls(twoSapphiresOnRuby, emptyTarget)
+        assertEquals(listOf(2L, 3L), movedToEmpty.map { it.id })
+
+        // Destination with 1 free slot caps the pour to just the topmost matching ball
+        val movedToOneSlot = PuzzleRules.movableBalls(twoSapphiresOnRuby, oneSlotLeftTarget)
+        assertEquals(listOf(3L), movedToOneSlot.map { it.id })
+
+        // Mystery or frozen balls underneath stop the contiguous run
+        val runWithMysteryBottom = PuzzleRules.contiguousTopRun(threeSapphiresOneMystery)
+        assertEquals(listOf(5L, 6L), runWithMysteryBottom.map { it.id })
     }
 
     @Test

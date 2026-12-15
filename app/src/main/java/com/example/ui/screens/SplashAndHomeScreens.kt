@@ -177,6 +177,7 @@ fun SplashScreen(
 fun HomeScreen(
     progress: PlayerProgress,
     dailyRewardReady: Boolean,
+    unclaimedQuestCount: Int = 0,
     onPlayClick: () -> Unit,
     onOpenDaily: () -> Unit,
     onOpenShop: () -> Unit,
@@ -379,7 +380,7 @@ fun HomeScreen(
                                 isHintSource = false,
                                 isHintTarget = false,
                                 invalidShakeTrigger = 0,
-                                hiddenTopBallId = null,
+                                hiddenBallIds = emptySet(),
                                 colorBlindMode = progress.settings.colorBlindMode,
                                 reducedMotion = progress.settings.reducedMotion,
                                 tubeWidth = 54.dp,
@@ -389,8 +390,9 @@ fun HomeScreen(
                         }
                     }
                     Spacer(modifier = Modifier.height(10.dp))
+                    val comboSegment = if (progress.bestComboStreak >= 2) "  •  Best ×${progress.bestComboStreak}" else ""
                     Text(
-                        text = "Stage ${progress.currentLevel}  •  ${progress.totalStars} ★ Earned  •  ${progress.streakCount}d Streak",
+                        text = "Stage ${progress.currentLevel}  •  ${progress.totalStars} ★  •  ${progress.streakCount}d Streak$comboSegment",
                         style = MaterialTheme.typography.bodyMedium.copy(
                             color = ElectricCyan,
                             fontWeight = FontWeight.Bold
@@ -425,9 +427,15 @@ fun HomeScreen(
             modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            val dailyBadge = when {
+                unclaimedQuestCount > 0 && dailyRewardReady -> "${unclaimedQuestCount + 1}"
+                unclaimedQuestCount > 0 -> unclaimedQuestCount.toString()
+                dailyRewardReady -> "!"
+                else -> null
+            }
             HomeFeatureTile(
-                title = "Daily\nChallenge",
-                badgeText = if (dailyRewardReady) "!" else null,
+                title = "Daily &\nQuests",
+                badgeText = dailyBadge,
                 icon = Icons.Default.CalendarMonth,
                 gradient = listOf(NeonBlue, Color(0xFF1744CC)),
                 onClick = onOpenDaily,

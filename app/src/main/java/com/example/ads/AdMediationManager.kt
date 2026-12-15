@@ -49,6 +49,7 @@ class AdMediationManager(
     private val _isLoadingRewarded = MutableStateFlow(false)
     val isLoadingRewarded: StateFlow<Boolean> = _isLoadingRewarded.asStateFlow()
 
+    private var consentGranted = false
     private var admobInitialized = false
     private var unityInitializedGameId: String? = null
     private var unityReady = false
@@ -76,6 +77,7 @@ class AdMediationManager(
     val syncStatusFlow: StateFlow<String> = configRepo.syncStatus
 
     fun initializeSdksIfNeeded(config: AdRemoteConfig = configRepo.config.value) {
+        consentGranted = true
         if (!config.adsEnabled) return
 
         if (!admobInitialized) {
@@ -152,14 +154,14 @@ class AdMediationManager(
             unityRewardedUnitId = null
         }
 
-        if (_sdksInitialized.value || config.adsEnabled) {
+        if (consentGranted && config.adsEnabled) {
             initializeSdksIfNeeded(config)
             mainHandler.post { preloadAll(config) }
         }
     }
 
     fun preloadAll(config: AdRemoteConfig = configRepo.config.value) {
-        if (!config.adsEnabled) return
+        if (!consentGranted || !config.adsEnabled) return
         if (config.interstitialEnabled) {
             preloadAdMobInterstitial(config)
             preloadMetaInterstitial(config)
@@ -180,6 +182,7 @@ class AdMediationManager(
         activity: Activity,
         completedLevel: Int,
         isBossOrChallenge: Boolean,
+        adsRemoved: Boolean = false,
         onFinished: () -> Unit
     ) {
         val cfg = configRepo.config.value
@@ -191,7 +194,8 @@ class AdMediationManager(
                 nowMs = now,
                 lastShownAtMs = lastInterstitialShownAtMs,
                 levelsCompletedSinceLast = levelsCompletedSinceInterstitial,
-                shownThisSession = interstitialsShownThisSession
+                shownThisSession = interstitialsShownThisSession,
+                adsRemoved = adsRemoved
             )
         ) {
             onFinished()
@@ -688,8 +692,10 @@ class AdMediationManager(
             nowMs: Long,
             lastShownAtMs: Long,
             levelsCompletedSinceLast: Int,
-            shownThisSession: Int
+            shownThisSession: Int,
+            adsRemoved: Boolean = false
         ): Boolean {
+            if (adsRemoved) return false
             if (!cfg.adsEnabled || !cfg.interstitialEnabled) return false
             if (completedLevel < cfg.interstitialMinLevel) return false
             if (cfg.interstitialMaxPerSession > 0 && shownThisSession >= cfg.interstitialMaxPerSession) return false

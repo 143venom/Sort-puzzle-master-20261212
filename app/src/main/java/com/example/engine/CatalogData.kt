@@ -19,6 +19,16 @@ data class BossChallengeDef(
     val requiredCompletedLevels: Int
 )
 
+data class DailyQuestDef(
+    val id: String,
+    val title: String,
+    val description: String,
+    val target: Int,
+    val coinReward: Int,
+    val gemReward: Int,
+    val xpReward: Int
+)
+
 object CatalogData {
 
     val bossChallenges = listOf(
@@ -113,5 +123,21 @@ object CatalogData {
         return (demoRivals + playerEntry)
             .sortedWith(compareByDescending<LeaderboardEntry> { it.stars }.thenByDescending { it.level })
             .mapIndexed { idx, item -> item.copy(rank = idx + 1) }
+    }
+
+    val dailyQuests = listOf(
+        DailyQuestDef("daily_wins_3", "Daily Sprinter", "Win 3 levels today.", target = 3, coinReward = 140, gemReward = 6, xpReward = 50),
+        DailyQuestDef("daily_tubes_12", "Glass Master", "Complete 12 color tubes today.", target = 12, coinReward = 160, gemReward = 8, xpReward = 60),
+        DailyQuestDef("daily_noundo_2", "Pure Precision", "Win 2 levels without Undo today.", target = 2, coinReward = 200, gemReward = 10, xpReward = 80)
+    )
+
+    fun dailyQuestProgress(def: DailyQuestDef, progress: PlayerProgress, todayKey: String): Int {
+        if (progress.questDate != todayKey) return 0
+        return when (def.id) {
+            "daily_wins_3" -> progress.questWinsToday.coerceAtMost(def.target)
+            "daily_tubes_12" -> progress.questTubesToday.coerceAtMost(def.target)
+            "daily_noundo_2" -> progress.questNoUndoWinsToday.coerceAtMost(def.target)
+            else -> 0
+        }
     }
 }

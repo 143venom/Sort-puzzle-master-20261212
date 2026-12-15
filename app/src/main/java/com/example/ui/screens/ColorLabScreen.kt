@@ -431,7 +431,7 @@ fun ColorLabScreen(
                             isHintSource = false,
                             isHintTarget = false,
                             invalidShakeTrigger = 0,
-                            hiddenTopBallId = null,
+                            hiddenBallIds = emptySet(),
                             colorBlindMode = progress.settings.colorBlindMode,
                             tubeWidth = 52.dp,
                             tubeHeight = 122.dp,

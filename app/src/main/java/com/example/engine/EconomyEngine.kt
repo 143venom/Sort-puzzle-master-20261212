@@ -478,6 +478,153 @@ object EconomyEngine {
         )
     }
 
+    fun grantIapProduct(
+        progress: PlayerProgress,
+        productId: String,
+        purchaseToken: String,
+        quantity: Int = 1,
+        isRestore: Boolean = false
+    ): EconomyOutcome {
+        val cleanToken = purchaseToken.trim()
+        if (cleanToken.isEmpty() || quantity <= 0) {
+            return EconomyOutcome(progress, succeeded = false)
+        }
+        val alreadyProcessed = cleanToken in progress.processedPurchaseTokens
+
+        if (productId == com.example.billing.PlayBillingCatalog.SKU_REMOVE_ADS) {
+            if (alreadyProcessed && progress.adsRemoved) {
+                return EconomyOutcome(progress, succeeded = false)
+            }
+            val bonusCoins = if (alreadyProcessed) 0 else 250
+            val bonusGems = if (alreadyProcessed) 0 else 15
+            val tokens = (progress.processedPurchaseTokens + cleanToken).toList().takeLast(120).toSet()
+            return EconomyOutcome(
+                updated = progress.copy(
+                    adsRemoved = true,
+                    coins = progress.coins + bonusCoins,
+                    gems = progress.gems + bonusGems,
+                    processedPurchaseTokens = tokens
+                ),
+                succeeded = true,
+                banner = if (isRestore) "Ad-Free Cosmic Pass Restored!" else "Ad-Free Cosmic Pass Activated! +250 Coins & +15 Gems",
+                sounds = listOf(SoundEffect.CHEST_OPEN, SoundEffect.ACHIEVEMENT)
+            )
+        }
+
+        if (alreadyProcessed) {
+            return EconomyOutcome(progress, succeeded = false)
+        }
+
+        val mult = quantity.coerceIn(1, 20)
+        val tokens = (progress.processedPurchaseTokens + cleanToken).toList().takeLast(120).toSet()
+        return when (productId) {
+            com.example.billing.PlayBillingCatalog.SKU_STARTER_BUNDLE -> {
+                val boosters = progress.boosters.toMutableMap()
+                BoosterType.entries.forEach { b ->
+                    boosters[b] = (boosters[b] ?: 0) + mult
+                }
+                EconomyOutcome(
+                    updated = progress.copy(
+                        coins = progress.coins + 1000 * mult,
+                        gems = progress.gems + 45 * mult,
+                        keys = progress.keys + 3 * mult,
+                        boosters = boosters,
+                        processedPurchaseTokens = tokens
+                    ),
+                    succeeded = true,
+                    banner = "Cosmic Starter Bundle Unlocked! +${1000 * mult}c, +${45 * mult}g, +${3 * mult} Keys",
+                    sounds = listOf(SoundEffect.CHEST_OPEN, SoundEffect.COIN, SoundEffect.GEM)
+                )
+            }
+            com.example.billing.PlayBillingCatalog.SKU_GEMS_POUCH -> EconomyOutcome(
+                updated = progress.copy(
+                    gems = progress.gems + 25 * mult,
+                    processedPurchaseTokens = tokens
+                ),
+                succeeded = true,
+                banner = "+${25 * mult} Gems Added!",
+                sounds = listOf(SoundEffect.GEM)
+            )
+            com.example.billing.PlayBillingCatalog.SKU_GEMS_CHEST -> EconomyOutcome(
+                updated = progress.copy(
+                    gems = progress.gems + 80 * mult,
+                    coins = progress.coins + 150 * mult,
+                    processedPurchaseTokens = tokens
+                ),
+                succeeded = true,
+                banner = "+${80 * mult} Gems & +${150 * mult} Coins Added!",
+                sounds = listOf(SoundEffect.CHEST_OPEN, SoundEffect.GEM)
+            )
+            com.example.billing.PlayBillingCatalog.SKU_GEMS_MEGA -> EconomyOutcome(
+                updated = progress.copy(
+                    gems = progress.gems + 220 * mult,
+                    coins = progress.coins + 500 * mult,
+                    keys = progress.keys + 2 * mult,
+                    processedPurchaseTokens = tokens
+                ),
+                succeeded = true,
+                banner = "Mega Treasury: +${220 * mult} Gems, +${500 * mult} Coins & +${2 * mult} Keys!",
+                sounds = listOf(SoundEffect.CHEST_OPEN, SoundEffect.ACHIEVEMENT)
+            )
+            com.example.billing.PlayBillingCatalog.SKU_COINS_VAULT -> EconomyOutcome(
+                updated = progress.copy(
+                    coins = progress.coins + 1500 * mult,
+                    processedPurchaseTokens = tokens
+                ),
+                succeeded = true,
+                banner = "+${1500 * mult} Coins Added!",
+                sounds = listOf(SoundEffect.COIN)
+            )
+            else -> EconomyOutcome(progress, succeeded = false)
+        }
+    }
+
+    fun recordDailyQuestProgress(
+        progress: PlayerProgress,
+        todayKey: String,
+        winsDelta: Int = 0,
+        tubesDelta: Int = 0,
+        noUndoWinsDelta: Int = 0
+    ): PlayerProgress {
+        val sameDay = progress.questDate == todayKey
+        val baseWins = if (sameDay) progress.questWinsToday else 0
+        val baseTubes = if (sameDay) progress.questTubesToday else 0
+        val baseNoUndo = if (sameDay) progress.questNoUndoWinsToday else 0
+        val baseClaimed = if (sameDay) progress.claimedDailyQuests else emptySet()
+        return progress.copy(
+            questDate = todayKey,
+            questWinsToday = (baseWins + winsDelta.coerceAtLeast(0)),
+            questTubesToday = (baseTubes + tubesDelta.coerceAtLeast(0)),
+            questNoUndoWinsToday = (baseNoUndo + noUndoWinsDelta.coerceAtLeast(0)),
+            claimedDailyQuests = baseClaimed
+        )
+    }
+
+    fun claimDailyQuestReward(
+        progress: PlayerProgress,
+        questId: String,
+        todayKey: String
+    ): EconomyOutcome {
+        val def = CatalogData.dailyQuests.firstOrNull { it.id == questId }
+            ?: return EconomyOutcome(progress, succeeded = false)
+        val normalized = recordDailyQuestProgress(progress, todayKey)
+        val curProgress = CatalogData.dailyQuestProgress(def, normalized, todayKey)
+        if (curProgress < def.target || questId in normalized.claimedDailyQuests) {
+            return EconomyOutcome(normalized, succeeded = false)
+        }
+        return EconomyOutcome(
+            updated = normalized.copy(
+                coins = normalized.coins + def.coinReward,
+                gems = normalized.gems + def.gemReward,
+                xp = normalized.xp + def.xpReward,
+                claimedDailyQuests = normalized.claimedDailyQuests + questId
+            ),
+            succeeded = true,
+            banner = "Quest Complete: +${def.coinReward}c, +${def.gemReward}g, +${def.xpReward} XP!",
+            sounds = listOf(SoundEffect.CHEST_OPEN, SoundEffect.GEM)
+        )
+    }
+
     private fun isPreviousDay(prevKey: String, todayKey: String): Boolean {
         return runCatching {
             val fmt = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { isLenient = false }

@@ -27,12 +27,16 @@ import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.AddCircleOutline
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CardGiftcard
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Diamond
 import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.MonetizationOn
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.ShoppingBag
 import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VpnKey
 import androidx.compose.material3.Icon
@@ -58,6 +62,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ads.AdRemoteConfig
+import com.example.billing.IapStoreUiState
+import com.example.billing.PlayBillingCatalog
 import com.example.model.BoosterType
 import com.example.model.PlayerProgress
 import com.example.ui.components.ArcadePillButton
@@ -83,7 +89,10 @@ fun ShopScreen(
     adConfig: AdRemoteConfig,
     sdksInitialized: Boolean,
     isLoadingRewardedAd: Boolean,
+    iapState: IapStoreUiState,
     onBack: () -> Unit,
+    onLaunchIap: (String) -> Unit,
+    onRestoreIap: () -> Unit,
     onBuyBoosterPack: (BoosterType, Int, Int) -> Unit,
     onBuyAllBundle: (Int) -> Unit,
     onBuyCrate: (Int, Int, Int) -> Unit,
@@ -148,8 +157,8 @@ fun ShopScreen(
         Spacer(modifier = Modifier.height(10.dp))
 
         // Shop Category Tabs
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("Booster Store", "Crates & Lab").forEachIndexed { idx, title ->
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf("Pro Packs", "Boosters", "Crates & Lab").forEachIndexed { idx, title ->
                 val active = tab == idx
                 Box(
                     modifier = Modifier
@@ -167,14 +176,14 @@ fun ShopScreen(
                             shape = RoundedCornerShape(999.dp)
                         )
                         .clickable { tab = idx }
-                        .padding(horizontal = 8.dp, vertical = 10.dp),
+                        .padding(horizontal = 6.dp, vertical = 10.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = title,
                         style = MaterialTheme.typography.labelLarge.copy(
                             color = if (active) Color(0xFF1F0942) else Color.White,
-                            fontSize = 13.sp,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.Bold
                         ),
                         maxLines = 1,
@@ -216,6 +225,155 @@ fun ShopScreen(
             )
 
             if (tab == 0) {
+                GlassCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    borderColor = if (iapState.isPlayBillingReady) EmeraldNeon.copy(alpha = 0.55f) else ElectricCyan.copy(alpha = 0.45f)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Google Play Store",
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    color = if (iapState.isPlayBillingReady) EmeraldNeon else ElectricCyan
+                                )
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = iapState.statusMessage,
+                                style = MaterialTheme.typography.bodyMedium.copy(color = TextSecondary, fontSize = 12.sp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        ArcadePillButton(
+                            text = "Restore",
+                            icon = Icons.Default.Refresh,
+                            onClick = onRestoreIap,
+                            height = 42.dp,
+                            compact = true,
+                            enabled = !iapState.isQueryingProducts && !iapState.isPurchasing,
+                            testTag = "shop_iap_restore"
+                        )
+                    }
+                }
+
+                PlayBillingCatalog.products.forEach { spec ->
+                    val isRemoveAds = spec.productId == PlayBillingCatalog.SKU_REMOVE_ADS
+                    val isOwned = isRemoveAds && progress.adsRemoved
+                    val livePrice = iapState.formattedPrices[spec.productId]
+                    val buttonText = when {
+                        isOwned -> "Owned"
+                        iapState.isPurchasing -> "..."
+                        !livePrice.isNullOrBlank() -> livePrice
+                        else -> "Buy"
+                    }
+                    val cardAccent = when {
+                        isOwned -> EmeraldNeon
+                        isRemoveAds -> GoldBright
+                        spec.productId == PlayBillingCatalog.SKU_STARTER_BUNDLE -> HotPink
+                        else -> ElectricCyan
+                    }
+                    val cardIcon = when {
+                        isRemoveAds -> Icons.Default.Shield
+                        spec.productId == PlayBillingCatalog.SKU_STARTER_BUNDLE -> Icons.Default.Star
+                        spec.productId == PlayBillingCatalog.SKU_COINS_VAULT -> Icons.Default.MonetizationOn
+                        else -> Icons.Default.Diamond
+                    }
+
+                    GlassCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        borderColor = cardAccent.copy(alpha = 0.65f)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(46.dp)
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(cardAccent.copy(alpha = 0.2f))
+                                        .border(1.2.dp, cardAccent.copy(alpha = 0.72f), RoundedCornerShape(14.dp)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = if (isOwned) Icons.Default.CheckCircle else cardIcon,
+                                        contentDescription = spec.title,
+                                        tint = cardAccent,
+                                        modifier = Modifier.size(26.dp)
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Text(
+                                            text = spec.title,
+                                            style = MaterialTheme.typography.titleMedium.copy(color = Color.White, fontSize = 15.sp),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f, fill = false)
+                                        )
+                                        val badgeLabel = if (isOwned) "AD-FREE" else spec.badge
+                                        if (badgeLabel != null) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(999.dp))
+                                                    .background(cardAccent.copy(alpha = 0.24f))
+                                                    .border(1.dp, cardAccent.copy(alpha = 0.8f), RoundedCornerShape(999.dp))
+                                                    .padding(horizontal = 7.dp, vertical = 2.dp)
+                                            ) {
+                                                Text(
+                                                    text = badgeLabel,
+                                                    style = MaterialTheme.typography.labelSmall.copy(
+                                                        color = cardAccent,
+                                                        fontSize = 10.sp,
+                                                        fontWeight = FontWeight.ExtraBold
+                                                    )
+                                                )
+                                            }
+                                        }
+                                    }
+                                    Spacer(modifier = Modifier.height(3.dp))
+                                    Text(
+                                        text = spec.subtitle,
+                                        style = MaterialTheme.typography.bodyMedium.copy(color = TextSecondary, fontSize = 12.5.sp)
+                                    )
+                                }
+                            }
+                            ArcadePillButton(
+                                text = if (livePrice != null || isOwned) buttonText else "Get via Google Play",
+                                onClick = { if (!isOwned) onLaunchIap(spec.productId) },
+                                enabled = !isOwned && !iapState.isPurchasing,
+                                height = 46.dp,
+                                compact = true,
+                                gradientColors = when {
+                                    isOwned -> listOf(EmeraldNeon, EmeraldDark)
+                                    isRemoveAds -> listOf(GoldBright, GoldAmber)
+                                    spec.productId == PlayBillingCatalog.SKU_STARTER_BUNDLE -> listOf(HotPink, Color(0xFF8C148C))
+                                    else -> listOf(ElectricCyan, Color(0xFF0077CC))
+                                },
+                                glowColor = cardAccent,
+                                modifier = Modifier.fillMaxWidth(),
+                                testTag = "shop_iap_${spec.productId}"
+                            )
+                        }
+                    }
+                }
+            } else if (tab == 1) {
                 BoosterType.entries.forEach { booster ->
                     val ownedCount = progress.boosters[booster] ?: 0
                     val packCost = booster.coinPrice * 3 - 20
@@ -565,6 +723,7 @@ fun ShopScreen(
             NativeAdCard(
                 config = adConfig,
                 sdksInitialized = sdksInitialized,
+                adsRemoved = progress.adsRemoved,
                 modifier = Modifier.fillMaxWidth()
             )
 

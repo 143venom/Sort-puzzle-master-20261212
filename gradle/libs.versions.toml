@@ -44,6 +44,7 @@ playServicesAds = "25.5.0"
 facebookAudienceNetwork = "6.22.1"
 unityAds = "4.22.0"
 googleUmp = "4.0.0"
+playBilling = "9.1.0"
 
 
 [libraries]
@@ -103,6 +104,7 @@ play-services-ads = { group = "com.google.android.gms", name = "play-services-ad
 facebook-audience-network = { group = "com.facebook.android", name = "audience-network-sdk", version.ref = "facebookAudienceNetwork" }
 unity-ads = { group = "com.unity3d.ads", name = "unity-ads", version.ref = "unityAds" }
 google-ump = { group = "com.google.android.ump", name = "user-messaging-platform", version.ref = "googleUmp" }
+play-billing-ktx = { group = "com.android.billingclient", name = "billing-ktx", version.ref = "playBilling" }
 
 
 [plugins]

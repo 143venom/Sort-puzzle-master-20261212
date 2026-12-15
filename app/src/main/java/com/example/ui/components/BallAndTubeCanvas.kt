@@ -13,6 +13,8 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -23,16 +25,20 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -41,11 +47,13 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.testTag
@@ -60,6 +68,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.engine.PuzzleRules
 import com.example.model.BallItem
 import com.example.model.BallSkin
 import com.example.model.TubeSkin
@@ -588,7 +597,9 @@ fun GlassTubeView(
     isHintTarget: Boolean,
     invalidShakeTrigger: Int,
     dropBounceTrigger: Int = 0,
-    hiddenTopBallId: Long?,
+    hiddenBallIds: Set<Long> = emptySet(),
+    isPouringSource: Boolean = false,
+    pourDirectionSign: Float = 0f,
     colorBlindMode: Boolean,
     tubeWidth: Dp,
     tubeHeight: Dp,
@@ -600,7 +611,11 @@ fun GlassTubeView(
     val textMeasurer = rememberTextMeasurer()
     val shakeOffset = remember { Animatable(0f) }
     val bounceSquash = remember { Animatable(0f) }
+    val dropRing = remember { Animatable(0f) }
     val completeSweep = remember { Animatable(-0.2f) }
+
+    val liftedRun = remember(tube) { PuzzleRules.contiguousTopRun(tube) }
+    val liftedIds = remember(liftedRun) { liftedRun.map { it.id }.toSet() }
 
     LaunchedEffect(invalidShakeTrigger) {
         if (invalidShakeTrigger > 0) {
@@ -615,8 +630,16 @@ fun GlassTubeView(
             bounceSquash.snapTo(1f)
             bounceSquash.animateTo(
                 targetValue = 0f,
-                animationSpec = spring(dampingRatio = 0.42f, stiffness = 460f)
+                animationSpec = spring(dampingRatio = 0.40f, stiffness = 440f)
             )
+        }
+    }
+
+    LaunchedEffect(dropBounceTrigger) {
+        if (dropBounceTrigger > 0 && !reducedMotion) {
+            dropRing.snapTo(0.05f)
+            dropRing.animateTo(1f, animationSpec = tween(360, easing = FastOutSlowInEasing))
+            dropRing.snapTo(0f)
         }
     }
 
@@ -633,6 +656,12 @@ fun GlassTubeView(
         targetValue = if (isSelected && !tube.isEmpty) 1f else 0f,
         animationSpec = spring(dampingRatio = 0.60f, stiffness = 400f),
         label = "ball_lift"
+    )
+
+    val pourTilt by animateFloatAsState(
+        targetValue = if (isPouringSource && !reducedMotion) pourDirectionSign * 7.5f else 0f,
+        animationSpec = spring(dampingRatio = 0.56f, stiffness = 360f),
+        label = "pour_tilt"
     )
 
     val selectionElevation by animateDpAsState(
@@ -703,6 +732,13 @@ fun GlassTubeView(
             .height(tubeHeight + 32.dp)
             .offset { IntOffset(shakeOffset.value.roundToInt(), 0) }
             .offset(y = selectionElevation)
+            .graphicsLayer {
+                rotationZ = pourTilt
+                transformOrigin = TransformOrigin(0.5f, 0.85f)
+                val recoil = bounceSquash.value
+                scaleX = 1f + recoil * 0.045f
+                scaleY = 1f - recoil * 0.04f
+            }
             .onGloballyPositioned { coords -> onPositioned?.invoke(coords) }
             .testTag("tube_$tubeIndex")
             .semantics { contentDescription = cdText }
@@ -819,22 +855,26 @@ fun GlassTubeView(
                 )
             )
 
-            // Draw balls inside tube
+            // Draw balls inside tube (lifting all contiguous matching top balls together when selected)
             val innerHeight = (bodyBottom - topPad) - 10.dp.toPx()
             val slotHeight = innerHeight / tube.capacity
             val ballRadius = minOf(bodyWidth * 0.425f, slotHeight * 0.46f)
+            val topMatchColor = tube.topBall?.color
 
             tube.balls.forEachIndexed { idx, ball ->
-                if (ball.id == hiddenTopBallId) return@forEachIndexed
-                val isTop = idx == tube.balls.lastIndex
+                if (ball.id in hiddenBallIds) return@forEachIndexed
+                val isLiftedBall = ball.id in liftedIds
+                val rankFromTop = tube.balls.lastIndex - idx
                 val baseCenterY = bodyBottom - bottomRadius * 0.15f - slotHeight * (idx + 0.5f)
-                val liftedY = topPad - ballRadius * 0.72f + (if (isSelected) hoverBob else 0f)
-                val centerY = if (isTop) {
-                    baseCenterY + (liftedY - baseCenterY) * liftFraction
+                val topAnchorY = topPad - ballRadius * 0.88f + (if (isSelected) hoverBob else 0f)
+                val targetLiftedY = topAnchorY + rankFromTop * (ballRadius * 1.48f)
+                val centerY = if (isLiftedBall) {
+                    baseCenterY + (targetLiftedY - baseCenterY) * liftFraction
                 } else {
                     baseCenterY
                 }
-                val squash = if (isTop && !isSelected) bounceSquash.value else 0f
+                val isBounceAffected = topMatchColor != null && ball.color == topMatchColor && rankFromTop < 2
+                val squash = if (isBounceAffected && !isSelected) bounceSquash.value else 0f
                 drawGlossy3DBall(
                     center = Offset(size.width * 0.5f, centerY),
                     radius = ballRadius,
@@ -844,6 +884,19 @@ fun GlassTubeView(
                     textMeasurer = textMeasurer,
                     scaleX = 1f + squash * 0.18f,
                     scaleY = 1f - squash * 0.16f
+                )
+            }
+
+            // Landing shockwave ring around tube mouth
+            val ringProgress = dropRing.value
+            if (ringProgress > 0f && ringProgress < 1f) {
+                val ringColor = tube.topBall?.color?.highlight ?: ElectricCyan
+                val expand = ringProgress * 20.dp.toPx()
+                drawOval(
+                    color = ringColor.copy(alpha = (1f - ringProgress) * 0.85f),
+                    topLeft = Offset(mouthRect.left - expand, mouthRect.top - expand * 0.35f),
+                    size = Size(mouthRect.width + expand * 2f, mouthRect.height + expand * 0.7f),
+                    style = Stroke(width = (3.5f * (1f - ringProgress)).dp.toPx())
                 )
             }
 
@@ -995,6 +1048,38 @@ fun GlassTubeView(
                     }
                 }
                 else -> Unit
+            }
+            // Golden/Emerald completion cap seal on mouth when tube is solved
+            if (tube.isCompleted) {
+                drawOval(
+                    brush = Brush.horizontalGradient(
+                        listOf(GoldBright.copy(alpha = 0.85f), EmeraldNeon.copy(alpha = 0.9f), GoldBright.copy(alpha = 0.85f))
+                    ),
+                    topLeft = Offset(mouthRect.left + 2.dp.toPx(), mouthRect.top + 1.dp.toPx()),
+                    size = Size(mouthRect.width - 4.dp.toPx(), mouthRect.height - 2.dp.toPx()),
+                    style = Stroke(width = 2.6.dp.toPx())
+                )
+            }
+        }
+
+        if (isSelected && liftedRun.size >= 2) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 0.dp, end = 2.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(Brush.horizontalGradient(listOf(ElectricCyan, GoldBright)))
+                    .border(1.2.dp, Color.White, RoundedCornerShape(999.dp))
+                    .padding(horizontal = 6.dp, vertical = 1.dp)
+            ) {
+                Text(
+                    text = "×${liftedRun.size}",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        color = Color(0xFF14052E),
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                )
             }
         }
 

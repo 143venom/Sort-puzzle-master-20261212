@@ -1,10 +1,13 @@
 package com.example.ui.screens
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
@@ -101,6 +104,28 @@ fun VictoryOverlay(
     val starScales = remember { List(3) { Animatable(0f) } }
     val chestScale = remember { Animatable(0.4f) }
     var confettiBurst by remember { mutableStateOf<ParticleBurstEvent?>(null) }
+    var revealRewards by remember(summary.levelNumber) { mutableStateOf(false) }
+
+    val animCoins by animateIntAsState(
+        targetValue = if (revealRewards) summary.coinsEarned else 0,
+        animationSpec = tween(durationMillis = 620, easing = FastOutSlowInEasing),
+        label = "victory_coins"
+    )
+    val animGems by animateIntAsState(
+        targetValue = if (revealRewards) summary.gemsEarned else 0,
+        animationSpec = tween(durationMillis = 620, easing = FastOutSlowInEasing),
+        label = "victory_gems"
+    )
+    val animXp by animateIntAsState(
+        targetValue = if (revealRewards) summary.xpEarned else 0,
+        animationSpec = tween(durationMillis = 620, easing = FastOutSlowInEasing),
+        label = "victory_xp"
+    )
+    val xpFill by animateFloatAsState(
+        targetValue = if (revealRewards) 1f else 0f,
+        animationSpec = tween(durationMillis = 700, easing = FastOutSlowInEasing),
+        label = "victory_xp_bar"
+    )
 
     val rayAngle = if (reducedMotion) 0f else {
         val transition = rememberInfiniteTransition(label = "victory_rays")
@@ -114,6 +139,7 @@ fun VictoryOverlay(
     }
 
     LaunchedEffect(summary.levelNumber) {
+        revealRewards = true
         confettiBurst = ParticleBurstEvent(
             id = System.nanoTime(),
             origin = Offset(540f, 450f),
@@ -361,14 +387,14 @@ fun VictoryOverlay(
                     horizontalArrangement = Arrangement.SpaceEvenly,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    RewardBadge(Icons.Default.MonetizationOn, "+${summary.coinsEarned}", GoldBright)
-                    RewardBadge(Icons.Default.Diamond, "+${summary.gemsEarned}", ElectricCyan)
-                    RewardBadge(Icons.Default.AutoAwesome, "+${summary.xpEarned} XP", EmeraldNeon)
+                    RewardBadge(Icons.Default.MonetizationOn, "+$animCoins", GoldBright)
+                    RewardBadge(Icons.Default.Diamond, "+$animGems", ElectricCyan)
+                    RewardBadge(Icons.Default.AutoAwesome, "+$animXp XP", EmeraldNeon)
                 }
 
                 Spacer(modifier = Modifier.height(10.dp))
                 LinearProgressIndicator(
-                    progress = { 1f },
+                    progress = { xpFill },
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(6.dp)
