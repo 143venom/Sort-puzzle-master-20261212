@@ -1,0 +1,6 @@
+{
+  "name": "Color Sort Master",
+  "description": "Futuristic cosmic neon 3D ball sorting puzzle game with 5,000 solvable levels, special mechanics, Color Lab customization, and daily challenges.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
